@@ -369,7 +369,7 @@ const config: Config = {
           },
           {
             from: "/fassets/developer-guides/fassets-direct-minting-tag",
-            to: "/fassets/developer-guides/fassets-mint#minting-tag",
+            to: "/fassets/developer-guides/fassets-mint?fxrp-mint=tag#minting-tag",
           },
           {
             from: "/fassets/developer-guides/fassets-direct-minting-limits",
@@ -377,15 +377,15 @@ const config: Config = {
           },
           {
             from: "/fassets/developer-guides/fassets-direct-minting-tag-transfer",
-            to: "/fassets/developer-guides/fassets-mint#transfer-a-minting-tag",
+            to: "/fassets/developer-guides/fassets-mint?fxrp-mint=tag#transfer-a-minting-tag",
           },
           {
             from: "/fassets/developer-guides/fassets-mint-tag",
-            to: "/fassets/developer-guides/fassets-mint#minting-tag",
+            to: "/fassets/developer-guides/fassets-mint?fxrp-mint=tag#minting-tag",
           },
           {
             from: "/fassets/developer-guides/fassets-mint-tag-transfer",
-            to: "/fassets/developer-guides/fassets-mint#transfer-a-minting-tag",
+            to: "/fassets/developer-guides/fassets-mint?fxrp-mint=tag#transfer-a-minting-tag",
           },
           {
             from: "/fassets/developer-guides/fassets-redeem-with-tag",
