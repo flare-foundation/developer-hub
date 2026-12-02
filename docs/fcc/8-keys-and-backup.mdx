@@ -1,0 +1,275 @@
+---
+sidebar_position: 6
+slug: keys-and-backup
+title: Machine Keys and Wallet Keys
+sidebar_label: Keys and Backup
+authors: [fassko]
+description: How to register an FCC extension, how a TEE machine's identity key differs from a wallet key, and how to back up and restore wallet keys.
+tags: [intermediate, tee, fcc]
+keywords:
+  [
+    fcc,
+    flare-confidential-compute,
+    tee,
+    wallet-key,
+    key-backup,
+    key-admin,
+    reward-epoch,
+    flare-network,
+  ]
+unlisted: false
+---
+
+Registering a Flare Compute Extension gives it an extension ID, an owner, and the contract that sends its instructions.
+A [TEE machine](/fcc/tee-keys) boots and generates an identity key for itself.
+Later, once that machine is in production and the wallet's key admins have accepted the role, an instruction from the chain asks the machine to generate a wallet key.
+The same machine can generate several wallet keys.
+
+The diagram below shows the sequence of events.
+
+```mermaid
+sequenceDiagram
+  participant Ext as Extension owner
+  participant Mach as Machine owner
+  participant TEE as TEE
+  participant Proj as Project owner
+  participant Adm as Key admins
+
+  Ext->>Ext: register the extension
+  TEE->>Mach: identity key exists after boot
+  Mach->>TEE: register the machine, then toProduction
+  Proj->>Adm: setAdmins
+  Adm->>Proj: confirmAdmin
+  Proj->>TEE: addKey
+  TEE->>Proj: wallet key, and a proof signed by the identity key
+  Proj->>Proj: confirmKey
+```
+
+## Who Acts
+
+| Role            | What they hold                                                      | What they do                                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Extension owner | The extension.<br />No private key.                                 | Calls [`register`](/fcc/reference/IExtensionManager#register).<br />Adds to the extension's allowlist machine owners and project owners.<br />Adds the code hash and the supported key types. |
+| Machine owner   | One registered TEE machine.                                         | Registers that machine, brings it to production, and can pause it.<br />The address must be on the extension's [machine-owner allowlist](/fcc/owner-allowlists).                              |
+| Project owner   | The wallet project.                                                 | Creates the project and its wallets, names the key admins, calls [`addKey`](/fcc/reference/IWalletKeyManager#addkey), and calls [`confirmKey`](/fcc/reference/IWalletKeyManager#confirmkey).  |
+| Key admins      | One backup share each.<br />The wallet key itself stays in the TEE. | Call [`confirmAdmin`](/fcc/reference/IWalletManager#confirmadmin) before the wallet can start.<br />On a share restore, they open their share and re-encrypt it to the destination TEE.       |
+
+The extension owner, the machine owner, and the project owner are three different allowlists.
+The [owner allowlists](/fcc/owner-allowlists) page describes who can update each list.
+Taking a machine owner off the list blocks new registration and ownership transfer.
+A machine that an address already owns keeps that owner.
+
+## The Machine Key
+
+When the enclave boots, `tee-node` generates a `secp256k1` identity key inside the enclave.
+The public key address is the TEE id.
+Registration sends that public key and a signature that recovers to it, so the chain attaches this TEE id to the extension.
+After a [data-provider](/fcc/data-providers) attestation, the machine owner calls [`toProduction`](/fcc/reference/IMachineManager#toproduction).
+
+This key signs extension results, attestations, and the proof that a wallet key exists on the machine.
+Callers encrypt to its public key when only this enclave should read the payload.
+The extension application never receives the private half.
+A reboot generates a new identity key, so the chain sees a new machine.
+The identity key is not included in a wallet-key backup.
+
+The operator sets [`initialOwner`](/fcc/reference/IMachineManager#teemachinedata) on the machine before registration.
+The [`register`](/fcc/reference/IMachineManager#register) call succeeds when the caller is that initial owner and [`isAllowedTeeMachineOwner`](/fcc/reference/IOwnerAllowlist#isallowedteemachineowner) is true for this extension.
+
+## The Wallet Key
+
+Wallet keys exist when the extension owner has added supported key types, such as `EVM` or `XRP`.
+An address on the project-owner allowlist calls [`createProject`](/fcc/reference/IWalletProjectManager#createproject) with this extension id and one key type.
+The project is pinned to that extension, so its keys can be generated only on TEE machines registered to it.
+The [`createWallet`](/fcc/reference/IWalletManager#createwallet) call then leaves the wallet in `CREATED` status.
+
+The wallet key appears only after admins confirm.
+Read the calls downward.
+
+```mermaid
+%%{init: {'themeCSS': '.actor-line { stroke-dasharray: 4 4; stroke-width: 1px; }'}}%%
+sequenceDiagram
+  participant Owner as Project owner
+  participant Admins as Key admins
+  participant Chain as FlareTeeManager
+  participant TEE as TEE in production
+
+  Owner->>Chain: createWallet<br/>open a new wallet
+  Owner->>Chain: setAdmins<br/>names and a threshold
+  Admins->>Chain: confirmAdmin<br/>each admin accepts
+  Owner->>Chain: close initialization<br/>only after all confirm
+  Owner->>TEE: addKey<br/>generate the wallet key
+  TEE-->>Owner: signed proof<br/>by the identity key
+  Owner->>Chain: confirmKey<br/>record the holder
+```
+
+The project owner calls [`setAdmins`](/fcc/reference/IWalletManager#setadmins) with the admin public keys and a threshold.
+The threshold is how many of those admins must take part before the admin half of a backup can be rebuilt.
+With 3 admins and a threshold of 2, any 2 of the 3 are enough, and 1 is not.
+The threshold is at least 1 and no higher than the number of admins.
+A wallet can name at most 50 admins.
+Each admin calls [`confirmAdmin`](/fcc/reference/IWalletManager#confirmadmin) from the address of their public key.
+The [`closeWalletInitialization`](/fcc/reference/IWalletManager#closewalletinitialization) call reverts with an [`AdminsNotSet`](/fcc/reference/IWalletManager#adminsnotset) error when the list is empty, and with a [`NotAllAdminsConfirmed`](/fcc/reference/IWalletManager#notalladminsconfirmed) error when a named admin has not confirmed.
+Cosigners are optional.
+After initialization, the admin list and the threshold stay fixed for the life of the wallet.
+That list is copied into the key record on every TEE that generates or restores the key.
+
+The project owner then calls [`addKey`](/fcc/reference/IWalletKeyManager#addkey) with a TEE id that is in production on the same extension.
+The call pays the fee and sends one `F_WALLET` / `KEY_GENERATE` instruction.
+The `FlareTeeManager` contract emits that instruction.
+Data providers read it from the chain, sign it, and relay it to the machine's proxy.
+The TEE pulls it from the proxy.
+The TEE's `tee-node` generates the wallet private key inside the enclave, beside the identity key.
+It will not generate the key if that instruction arrives with an empty admin list or a threshold of zero.
+The identity key signs a key-existence proof.
+The project owner, or later the project's backup manager, submits that proof to [`confirmKey`](/fcc/reference/IWalletKeyManager#confirmkey).
+The chain stores the wallet public key and records this TEE id as a holder.
+
+A wallet key can sign an external action.
+The key type limits what it can sign.
+An `EVM` key signs an EVM transaction.
+An `XRP` key signs an XRP Ledger transaction.
+A key with the random-number signing algorithm signs a proof that this key produced one random number for a given input.
+The machine key only vouches that the wallet key is on that machine.
+One wallet can hold several keys, on one machine or on several.
+The project owner calls [`setMultisigThreshold`](/fcc/reference/IWalletKeyManager#setmultisigthreshold) to choose how many of those keys must sign.
+The [`addKey`](/fcc/reference/IWalletKeyManager#addkey) call is accepted while the wallet is in `INITIALIZED` status.
+After the [`enableWallet`](/fcc/reference/IWalletManager#enablewallet) call moves it to production, the contract rejects further [`addKey`](/fcc/reference/IWalletKeyManager#addkey) calls.
+
+The [Wallets Extension](/fcc/guides/wallets-extension) guide walks through an EVM signing example on top of this setup.
+
+## Backup
+
+The machine's proxy requests a backup package with `F_GET` / `TEE_BACKUP` when the key is generated.
+It requests a new package each time the TEE installs a new signing policy.
+A signing policy is the data provider set for one [reward epoch](/network/fsp).
+A reward epoch is 3,360 voting epochs of 90 seconds, which is 3.5 days.
+In most cases the epoch lasts that long.
+The backup id records that reward epoch, because the provider shares are cut against that epoch's weights.
+
+The TEE splits the wallet private key into two random halves that add back to the key.
+One half is shared among the data providers in the active signing policy.
+The TEE scales their voting weights so those weights add up to 1,000, and gives each provider a share of that size.
+Rebuilding that half takes shares that add up to 666 of the 1,000.
+The other half is shared among the key admins, one share each.
+Rebuilding it takes the admin threshold set above, for example, 2 of the 3 named admins.
+
+Both halves are required.
+The key comes back only when each half has been rebuilt.
+
+```mermaid
+flowchart LR
+  key["Wallet private key"] --> dp["Data provider half<br/>666 of 1,000 voting weight"]
+  key --> ka["Key admin half<br/>one share each, admin threshold"]
+  dp --> back["The two halves add back to the key"]
+  ka --> back
+```
+
+Each share is encrypted to that holder's public key.
+The wallet key signs the package, so the shares belong to that key.
+The machine identity key signs it as well, so the package came from that TEE.
+The project's backup manager fetches the package from the source machine's proxy and stores it at a URL.
+The backup manager cannot read the shares.
+
+The [`backupRestore`](/fcc/reference/IWalletBackupManager#backuprestore) call accepts a backup from the current reward epoch, from any earlier epoch, or from the next one.
+An older backup can fail once too many of that epoch's providers have left the signing policy, because their shares no longer add up to 666.
+
+Restore follows one of the two paths below.
+Both paths end with a call to [`confirmKey`](/fcc/reference/IWalletKeyManager#confirmkey).
+
+```mermaid
+flowchart LR
+  q{"Does a TEE still hold the key?"}
+  q -->|Yes| backup["directBackup<br/>source TEE encrypts the whole key"]
+  backup --> restore["directRestore<br/>destination TEE decrypts it"]
+  q -->|No| shares["backupRestore<br/>admins and providers send shares"]
+  shares --> rebuild["New TEE rebuilds the key from the shares"]
+  restore --> done["confirmKey<br/>records the new holder"]
+  rebuild --> done
+```
+
+### Direct Restore
+
+Use this path while some TEE of the extension still holds the key.
+Read the calls downward.
+The machine path list must already allow this pair.
+
+```mermaid
+%%{init: {'themeCSS': '.actor-line { stroke-dasharray: 4 4; stroke-width: 1px; }'}}%%
+sequenceDiagram
+  participant Owner as Project owner
+  participant Chain as FlareTeeManager
+  participant Source as Source TEE
+  participant Dest as Destination proxy
+
+  Owner->>Chain: directBackup<br/>name source and destination
+  Chain->>Source: KEY_DIRECT_BACKUP<br/>over half, then encrypt
+  Owner->>Chain: directRestore<br/>pass the instruction id
+  Chain->>Dest: KEY_DIRECT_RESTORE<br/>over half, then deliver
+  Dest->>Source: proxy fetches ciphertext<br/>from the source proxy
+  Dest-->>Owner: proof, restored set<br/>TEE decrypted the key
+  Owner->>Chain: confirmKey<br/>record the new holder
+```
+
+The project owner or the backup manager calls [`directBackup`](/fcc/reference/IWalletBackupManager#directbackup) for a source TEE and a destination TEE.
+The source encrypts the whole wallet private key under the destination TEE's public key.
+That instruction is `F_WALLET` / `KEY_DIRECT_BACKUP`.
+The [`directRestore`](/fcc/reference/IWalletBackupManager#directrestore) call sends the `KEY_DIRECT_RESTORE` instruction to the destination.
+The destination proxy fetches the ciphertext from the source proxy, and the destination decrypts it with its own identity key.
+
+The extension's governance signers must already have allowed this source TEE to pass the key to this destination TEE.
+That permission sits in a machine path list, installed with the `F_GOVERNANCE` / `SET_MACHINE_PATH_LIST` system instruction.
+The source TEE has to be in a path's source set, and the destination TEE in that same path's destination set.
+Data providers still sign these instructions with more than half the signing-policy weight.
+The destination accepts the package when the backup's reward epoch is the current one or the one just before it.
+
+### Data Provider Restore
+
+Use this path when no running TEE still holds the key.
+Read the calls downward.
+The target TEE is in production and does not already hold the key.
+
+```mermaid
+%%{init: {'themeCSS': '.actor-line { stroke-dasharray: 4 4; stroke-width: 1px; }'}}%%
+sequenceDiagram
+  participant Owner as Project owner
+  participant Chain as FlareTeeManager
+  participant DP as Data providers
+  participant Admins as Key admins
+  participant Proxy as Target proxy
+  participant TEE as Target TEE
+
+  Owner->>Chain: backupRestore<br/>TEE, backup id, and URL
+  Chain-->>DP: KEY_DATA_PROVIDER_RESTORE<br/>name the backup
+  DP->>Proxy: signed instruction<br/>with that provider's share
+  Admins->>Proxy: cosign, and their share<br/>re-encrypted to the TEE
+  Proxy->>TEE: forward after the vote<br/>more than half the weight
+  TEE-->>Owner: proof, restored set<br/>666 of 1,000 and admins
+  Owner->>Chain: confirmKey<br/>record the new holder
+```
+
+The project owner or the backup manager calls [`backupRestore`](/fcc/reference/IWalletBackupManager#backuprestore) with the target TEE, the backup id, and the URL of the package.
+The contract emits [`BackupRestoreTriggered`](/fcc/reference/IWalletBackupManager#backuprestoretriggered) and sends one `F_WALLET` / `KEY_DATA_PROVIDER_RESTORE` instruction to the target.
+The target is in production on the same extension and does not already hold the key.
+
+Each data provider from the backup's reward epoch, and each key admin, fetches the package, decrypts only the share addressed to their own key, and encrypts that share to the target TEE's public key.
+Data providers read the instruction from the chain, sign it, and relay it to the target proxy, bringing their share with that signed instruction.
+Key admins are the instruction's cosigners.
+They submit their share to the same proxy, and the cosigner threshold is the wallet's admin threshold.
+The shares stay encrypted, so the proxy cannot read them.
+The TEE runs the restore after the data-provider signatures pass more than half the signing-policy weight.
+It adds the two halves back into the same wallet private key once the provider shares cover 666 of 1,000 and the admin count reaches the wallet's admin threshold, checks the public key, and stores that key.
+The key-existence proof it returns has `restored` set, marking this copy as rebuilt from the backup.
+The [`confirmKey`](/fcc/reference/IWalletKeyManager#confirmkey) call records the new TEE id.
+The wallet public key stays the same.
+
+Until that confirmation, signing instructions do not reach the new machine.
+With no holder in production, a sign call such as the wallet example's [`signTransaction`](/fcc/guides/wallets-extension#who-may-sign-the-contract) reverts with a [`ThresholdNotMet`](/fcc/reference/IWalletKeyManager#thresholdnotmet) error.
+A key that cannot be restored is gone, and an enabled wallet cannot gain a replacement key.
+
+:::tip[What's next]
+To learn more about the FCC, read the following guides:
+
+- The [owner allowlists](/fcc/owner-allowlists) page covers who may register a machine or create a project.
+- The [TEE public and private keys](/fcc/tee-keys) page covers the identity key's ECDSA signatures and ECIES encryption.
+- The [Wallets Extension](/fcc/guides/wallets-extension) guide uses one confirmed wallet key to sign an EVM transaction.
+  :::
