@@ -252,6 +252,7 @@ const sidebars: SidebarsConfig = {
         "fcc/data-providers",
         "fcc/instruction-fees",
         "fcc/owner-allowlists",
+        "fcc/keys-and-backup",
         {
           type: "category",
           label: "Developer Guides",

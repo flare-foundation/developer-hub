@@ -120,8 +120,28 @@ function register(
 
 ### `toProduction`
 
-Put a TEE machine into production.
-Emits TeeMachineStatusChanged event.
+Move a TEE machine to `PRODUCTION`.
+The caller submits an FDC2 `TeeAvailabilityCheck` proof whose status is `OK`.
+[`register`](#register) leaves the machine `INITIALIZED` and requests attestation.
+[`IVerification.requestAvailabilityCheckAttestation`](/fcc/reference/IVerification#requestavailabilitycheckattestation) asks FDC2 for the proof.
+This function is the call that accepts that proof and admits the machine.
+
+The machine owner calls it while the machine is `INITIALIZED` or `PAUSED`.
+While the machine is `SUSPENDED`, any address may call it with a fresh `OK` proof.
+A machine that is already `PRODUCTION` or `BANNED` reverts with [`InvalidTeeStatus`](#invalidteestatus).
+
+On the first promotion, from `INITIALIZED`, the function stores `initialSigningPolicyId` from the proof.
+Later calls keep that value.
+The status becomes `PRODUCTION`.
+The availability window `endTs` is extended from the proof timestamp, and the call emits [`TeeMachineStatusChanged`](#teemachinestatuschanged) and `AvailabilityCheckValidityExtended`.
+
+The proof has to match this machine.
+Its URL, proxy id, and challenge must be the ones recorded at registration.
+The challenge must still be outstanding.
+The code hash and platform in the response must be the registered ones, and that pair must still be allowed for the extension.
+The response's last signing policy must be the current reward epoch or the next one.
+On the first check the proof also carries the cosigner signatures.
+[`confirmAvailability`](/fcc/reference/IVerification#confirmavailability) is the later call that refreshes the same window for a machine already in `PRODUCTION`.
 
 ```solidity
 function toProduction(
@@ -132,7 +152,19 @@ function toProduction(
 
 **Parameters**
 
-- `_proof`: The availability check proof.
+- `_proof`: The `TeeAvailabilityCheck` proof.
+  The `requestBody.teeId` field selects the machine.
+  The `responseBody.status` field must be `OK`.
+
+**Reverts**
+
+- [`TeeNotFound`](#teenotfound) when `teeId` is not registered.
+- [`OnlyOwner`](/fcc/reference/ITeeCommonErrors#onlyowner) when the caller is not the machine owner and the machine is not `SUSPENDED`.
+- [`InvalidTeeStatus`](#invalidteestatus) when the status is not `INITIALIZED`, `PAUSED`, or `SUSPENDED`.
+- [`VersionNotSupported`](/fcc/reference/ITeeCommonErrors#versionnotsupported) when the registered code hash and platform are no longer allowed.
+- [`InvalidAvailabilityCheckStatus`](/fcc/reference/ITeeCommonErrors#invalidavailabilitycheckstatus) when the proof status is not `OK`.
+- [`AvailabilityCheckTimestampInvalid`](/fcc/reference/ITeeCommonErrors#availabilitychecktimestampinvalid) when the proof timestamp is older than the machine's last status change.
+- [`InvalidResponseData`](/fcc/reference/ITeeCommonErrors#invalidresponsedata) when the proof does not verify for this machine.
 
 ### `pause`
 
