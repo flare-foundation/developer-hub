@@ -97,7 +97,7 @@ export const account = privateKeyToAccount(
 );
 ```
 
-The bridge parameters — the OFT Adapter address, the FAsset redeem composer, the destination LayerZero Endpoint ID, and the executor gas limit — are grouped in a `CONFIG` object at the top of the script:
+The bridge parameters — the OFT Adapter address, the FAsset redeem composer, and the destination LayerZero Endpoint ID — are grouped in a `CONFIG` object at the top of the script:
 
 ```typescript title="src/layer-zero/bridge-fxrp.ts"
 const CONFIG = {
@@ -105,7 +105,6 @@ const CONFIG = {
   COSTON2_COMPOSER: (process.env.COSTON2_COMPOSER ??
     "0xa10569DFb38FE7Be211aCe4E4A566Cea387023b0") as Address,
   SEPOLIA_EID: EndpointId.SEPOLIA_V2_TESTNET,
-  EXECUTOR_GAS: 200_000,
 } as const;
 ```
 
@@ -114,7 +113,6 @@ const CONFIG = {
 | `COSTON2_OFT_ADAPTER` | Address of the FXRP OFT Adapter on Coston2                         |
 | `COSTON2_COMPOSER`    | Address of the FAsset redeem composer on Coston2                   |
 | `SEPOLIA_EID`         | LayerZero Endpoint ID for the destination chain (Ethereum Sepolia) |
-| `EXECUTOR_GAS`        | Gas limit for the LayerZero executor on the destination chain      |
 
 ## Script Walkthrough
 
@@ -195,21 +193,19 @@ Composer approval is not needed for a plain transfer to your own address on Sepo
 
 ### Step 4: Build the Send Parameters
 
-The recipient address is padded to 32 bytes, and `extraOptions` sets the gas the LayerZero executor should forward to `lzReceive` on the destination chain:
+The recipient address is padded to 32 bytes.
+Leave `extraOptions` empty for a plain transfer.
+The adapter already enforces the `lzReceive` gas for the route: 100,000 on Coston2 to Sepolia, and 130,000 on Flare mainnet to Ethereum.
+Any `lzReceive` gas you put in `extraOptions` is added to that enforced limit, and the quote rises by the same amount.
 
 ```typescript title="src/layer-zero/bridge-fxrp.ts"
 function buildSendParam(recipient: Address, amountToBridge: bigint): SendParam {
-  const options = Options.newOptions().addExecutorLzReceiveOption(
-    CONFIG.EXECUTOR_GAS,
-    0,
-  );
-
   return {
     dstEid: CONFIG.SEPOLIA_EID,
     to: pad(recipient, { size: 32 }),
     amountLD: amountToBridge,
     minAmountLD: amountToBridge,
-    extraOptions: options.toHex() as `0x${string}`,
+    extraOptions: "0x",
     composeMsg: "0x",
     oftCmd: "0x",
   };
