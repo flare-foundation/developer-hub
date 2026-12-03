@@ -1,6 +1,5 @@
 import { erc20Abi, formatUnits, pad, parseUnits, type Address } from "viem";
 import { EndpointId } from "@layerzerolabs/lz-definitions";
-import { Options } from "@layerzerolabs/lz-v2-utilities";
 import { account, publicClient, walletClient } from "./utils/client";
 import { abi as fxrpOftAbi } from "./abis/FXRPOFT";
 import { getFxrpBalance, getFxrpDecimals } from "./utils/fassets";
@@ -12,7 +11,6 @@ const CONFIG = {
   COSTON2_COMPOSER: (process.env.COSTON2_COMPOSER ??
     "0xa10569DFb38FE7Be211aCe4E4A566Cea387023b0") as Address,
   SEPOLIA_EID: EndpointId.SEPOLIA_V2_TESTNET,
-  EXECUTOR_GAS: 200_000,
 } as const;
 
 async function approveSpender(
@@ -72,17 +70,12 @@ async function approveTokens(
 }
 
 function buildSendParam(recipient: Address, amountToBridge: bigint): SendParam {
-  const options = Options.newOptions().addExecutorLzReceiveOption(
-    CONFIG.EXECUTOR_GAS,
-    0,
-  );
-
   return {
     dstEid: CONFIG.SEPOLIA_EID,
     to: pad(recipient, { size: 32 }),
     amountLD: amountToBridge,
     minAmountLD: amountToBridge,
-    extraOptions: options.toHex() as `0x${string}`,
+    extraOptions: "0x",
     composeMsg: "0x",
     oftCmd: "0x",
   };
