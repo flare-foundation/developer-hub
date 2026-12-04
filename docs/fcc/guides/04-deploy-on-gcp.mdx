@@ -217,6 +217,10 @@ cd envs/coston2-extension
 cp terraform.tfvars.example terraform.tfvars
 ```
 
+`terraform.tfvars.example` sets `tee_proxy_docker_image`.
+Leave that value.
+It matches the node in the current scaffold.
+
 Generate a key for tee-proxy alone.
 The script prints an address and a private key, and writes nothing to disk:
 
@@ -262,9 +266,8 @@ Data providers' verifiers refuse the debug image, so this first boot is only to 
 [Step 6](#step-6-boot-the-production-image) replaces it with the production image before registration.
 
 A filled-in `terraform.tfvars` for the template on Coston2 looks like this.
-Take `tee_proxy_docker_image` from `terraform.tfvars.example` in the commit you cloned.
-The stock tee-node tag in that file is for extension `0`.
-Your extension replaces it with the digest from [Step 2](#step-2-push-the-image).
+Leave `tee_proxy_docker_image` as it is in the example.
+Replace `tee_node_docker_image` with the digest from [Step 2](#step-2-push-the-image).
 
 ```hcl
 project               = "PROJECT_ID" # replace with your project ID
@@ -272,7 +275,7 @@ service_account_email = "tee-runtime@PROJECT_ID.iam.gserviceaccount.com"
 deploy_suffix         = "coston2-extension"
 
 tee_node_docker_image  = "ghcr.io/<your-account>/my-extension@sha256:DIGEST"
-tee_proxy_docker_image = "ghcr.io/flare-foundation/tee-proxy:v0.0.24"
+# Leave tee_proxy_docker_image as copied from terraform.tfvars.example.
 
 tee_proxy_private_key = "0x..." # from generate-key.sh; do not fund it
 initial_owner         = "0x..." # deployer in deployments/coston2.json

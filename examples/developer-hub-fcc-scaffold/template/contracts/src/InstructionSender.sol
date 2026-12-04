@@ -24,7 +24,7 @@ contract InstructionSender is ExtensionBase {
 
     /// @notice Sends MY_COMMAND with `_message`. Pay at least
     /// quoteFee(OP_TYPE_MY_EXTENSION, OP_COMMAND_MY_COMMAND); the contract keeps any excess.
-    /// @dev The payload carries the caller: tee-node doesn't pass it to the extension.
+    /// @dev The payload carries the caller: fcc-node doesn't pass it to the extension.
     function myCommand(bytes calldata _message) external payable chargesFees returns (bytes32) {
         return _send(OP_TYPE_MY_EXTENSION, OP_COMMAND_MY_COMMAND, abi.encode(msg.sender, _message));
     }

@@ -124,6 +124,8 @@ git clone https://github.com/<your-account>/fce-go-scaffold.git
 cd fce-go-scaffold
 ```
 
+The samples in this guide use the fcc-node module name for the node.
+
 Your fork changes only `template/` (and `examples/`, if you build on one).
 Leave the shared parts alone: `pkg/`, `sol/`, `conformance/`, `internal/`, `launcher/`, `docs/`, `fce-version`, the `Makefile`, and the lint and agent files.
 You get fixes to those by merging upstream, and local edits there cause merge conflicts.
@@ -211,10 +213,9 @@ Anything slower needs the long-running mode, which the [External API guide](/fcc
 Wrap any error that could carry a secret in `extension.PublicError("...", err)`.
 Only the first argument reaches the public log.
 
-:::warning[Instructions can arrive more than once]
-`tee-node` does not remember instructions.
-An operator can deliver one again, or deliver it after a newer one.
-Make each handler idempotent or reject replays.
+:::warning[An instruction can arrive after a newer one]
+fcc-node accepts each instruction once, so the same instruction is not delivered again.
+A later instruction can still be delivered before an earlier one.
 When order matters, number the instructions in the contract, as the [Direct Actions guide](/fcc/guides/direct-actions-extension) does.
 :::
 

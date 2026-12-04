@@ -102,7 +102,7 @@ func (w *wallets) signTransaction(ctx context.Context, i *instruction.DataFixed)
 	if info.KeyType != keyTypeEVM || info.SigningAlgo != algoECDSA {
 		return nil, nil, errNotEVM
 	}
-	// tee-node checks only that an instruction's own cosigners signed it
+	// fcc-node checks only that an instruction's own cosigners signed it
 	if !sameCosigners(i, info.ConfigConstants) {
 		return nil, nil, errCosigners
 	}
@@ -167,7 +167,7 @@ func signingPreimage(tx *types.Transaction) ([]byte, error) {
 }
 
 // sameCosigners reports whether the instruction carries the wallet's cosigners
-// and threshold, compared as tee-node compares them for its own wallet ops.
+// and threshold, compared as fcc-node compares them for its own wallet ops.
 func sameCosigners(i *instruction.DataFixed, c wallet.IWalletKeyManagerKeyConfigConstants) bool {
 	if len(i.Cosigners) != len(c.Cosigners) || i.CosignersThreshold != c.CosignersThreshold {
 		return false

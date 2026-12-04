@@ -129,7 +129,7 @@ So `SET_ADMIN`, which is registered as an instruction, cannot be reached by post
 </details>
 
 The extension needs its own TEE address so it can check that each payload names it.
-`main.go` fetches the address from `tee-node` once at startup:
+`main.go` fetches the address from fcc-node once at startup:
 
 <details>
   <summary>View `main.go`</summary>
@@ -145,8 +145,9 @@ Only the contract owner can call `setAdmin`.
 The chain accepts the extension's instructions only from its registered contract, so nobody else can send `SET_ADMIN`.
 
 Each call takes the next `nonce`, starting at 1.
-`tee-node` does not remember instructions, so the operator cannot deliver an old `SET_ADMIN` again.
-The TEE applies a nonce only if it is higher than the last one it applied:
+fcc-node accepts each instruction once, so the same `SET_ADMIN` is not delivered again.
+A later call can still arrive before an earlier one.
+The TEE applies a nonce only when it is higher than the last one it applied:
 
 <details>
   <summary>View `setadmin.go`</summary>

@@ -1,4 +1,4 @@
-// Command extension serves tee-node's calls to the extension until it is stopped.
+// Command extension serves fcc-node's calls to the extension until it is stopped.
 package main
 
 import (
@@ -30,7 +30,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	// signed payloads name the TEE; waits for tee-node to listen
+	// signed payloads name the TEE; waits for fcc-node to listen
 	n := node.New(env.SignPort)
 	tee, err := n.TEEAddress(ctx)
 	if ctx.Err() != nil {

@@ -68,7 +68,7 @@ type state struct {
 	tee common.Address
 	key TEEKey
 
-	// tee-node runs instructions and direct actions concurrently
+	// fcc-node runs instructions and direct actions concurrently
 	mu       sync.Mutex
 	nonce    uint64                    // the last setAdmin applied; 0: none
 	admin    common.Address            // zero: none

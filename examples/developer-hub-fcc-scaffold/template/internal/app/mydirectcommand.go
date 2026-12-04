@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/flare-foundation/fcc-node/pkg/types"
 	"github.com/flare-foundation/fce-go-scaffold/pkg/extension"
 	"github.com/flare-foundation/fce-go-scaffold/pkg/payload"
-	"github.com/flare-foundation/tee-node/pkg/types"
 )
 
 // myDirectCommandMessage is the JSON a client posts to the proxy's /direct, and the result.
