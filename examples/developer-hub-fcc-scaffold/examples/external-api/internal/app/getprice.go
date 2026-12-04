@@ -37,7 +37,7 @@ var (
 )
 
 // priceTag opens every signed price, the contract's PRICE_TAG: it keeps the
-// signature from meaning anything else, such as one of tee-node's own.
+// signature from meaning anything else, such as one of fcc-node's own.
 var priceTag = func() (h common.Hash) {
 	copy(h[:], "PRICES_PRICE_V1")
 	return h

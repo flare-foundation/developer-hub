@@ -20,7 +20,7 @@ var myCommandArgs = abi.Arguments{
 	{Name: "message", Type: abiType("bytes")},
 }
 
-// myCommandPayload carries the caller: tee-node doesn't pass it, so the contract encodes msg.sender.
+// myCommandPayload carries the caller: fcc-node doesn't pass it, so the contract encodes msg.sender.
 type myCommandPayload struct {
 	Sender  common.Address
 	Message []byte
@@ -28,10 +28,9 @@ type myCommandPayload struct {
 
 // myCommand echoes the sender and the message back, ABI-encoded.
 //
-// TODO: replace it with your command. tee-node doesn't remember instructions,
-// so one can arrive again, or after a newer one: keep it idempotent, as this
-// echo is, or refuse replays; where order matters, have the contract number
-// them, as examples/direct's setAdmin does.
+// TODO: replace it with your command. fcc-node accepts each instruction once,
+// but one can arrive after a newer one: where order matters, have the contract
+// number them, as examples/direct's setAdmin does.
 func myCommand(_ context.Context, i *instruction.DataFixed) ([]byte, extension.Run, error) {
 	var p myCommandPayload
 	if err := payload.DecodeABI(myCommandArgs, i.OriginalMessage, &p); err != nil {

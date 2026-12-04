@@ -163,7 +163,7 @@ abstract contract ExtensionBase is Ownable2Step {
     }
 
     /// @dev The TEE that signed `_digest`, the keccak256 of a message the extension signed through
-    /// tee-node's sign port (EIP-191), refusing any signer that isn't a production TEE of this
+    /// fcc-node's sign port (EIP-191), refusing any signer that isn't a production TEE of this
     /// extension, or while the extension is emergency-paused.
     function _teeSigner(bytes32 _digest, bytes memory _signature) internal view returns (address _teeId) {
         _teeId = ECDSA.recover(MessageHashUtils.toEthSignedMessageHash(_digest), _signature);

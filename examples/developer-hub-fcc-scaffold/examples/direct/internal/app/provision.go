@@ -10,9 +10,9 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/flare-foundation/fcc-node/pkg/types"
 	"github.com/flare-foundation/fce-go-scaffold/pkg/extension"
 	"github.com/flare-foundation/fce-go-scaffold/pkg/payload"
-	"github.com/flare-foundation/tee-node/pkg/types"
 )
 
 var errAnotherValue = extension.PublicError("provisioned with another value", nil)

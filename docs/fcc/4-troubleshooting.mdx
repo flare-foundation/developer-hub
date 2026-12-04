@@ -32,7 +32,7 @@ It also warns while the test hash is allowed.
 
 | Symptom                                                                  | What to do                                                                                                                                                                                                                                                          |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fce` refuses the fork because of its version                            | The fork's `fce-version` file names the `fce` versions it supports, such as `v0.1`. Install a matching `fce` release, or merge the latest scaffold `main` into your fork. Development builds only warn.                                                             |
+| `fce` refuses the fork because of its version                            | The fork's `fce-version` file names the `fce` versions it supports. Install a matching [`fce`](https://github.com/flare-foundation/fce-tooling) release, or merge the latest scaffold `main` into your fork. Development builds only warn.                          |
 | A check fails with `(recommended)`                                       | It's a recommendation, not a requirement. To deviate on purpose, add a file named `fce-i-know-what-im-doing` to the extension directory with your reason as its text, or pass `-i-know-what-im-doing`. `fce` then warns instead of failing, and prints your reason. |
 | `fce add-version` complains about uncommitted changes                    | Others must be able to rebuild the image from your fork. Commit first. This is a recommendation, so the i-know-what-im-doing mode also turns it into a warning.                                                                                                     |
 | `fce run` refuses to start because of a previous run                     | The previous machine was not paused onchain. Run `fce stop` with the same chain, account, and directory, then start again.                                                                                                                                          |
@@ -70,6 +70,13 @@ If it stops partway, check the following.
 - **No system machine to run the check.**
   If `fce run` reports that extension 0 has no machine in production, the network cannot run availability checks right now.
   Try again later, or contact [support](https://flare.network/resources/technical-support).
+- **Providers declined the availability check (status 255).**
+  Status 255 means the data providers declined the instruction.
+  The result log starts with `declined:`, and the result has no TEE signature.
+  The machine's own attestation can still have succeeded.
+  On Coston2 this is what an availability check looks like when the node or the proxy is older than the one the data providers accept.
+  Update [fce-go-scaffold](https://github.com/flare-foundation/fce-go-scaffold) and [`fce`](https://github.com/flare-foundation/fce-tooling) from their repositories.
+  A production proxy uses the image in the deployment example, as [Deploy a TEE on Google Cloud](/fcc/guides/deploy-on-gcp) describes.
 - **A slow host.**
   On Apple Silicon, Docker emulates `linux/amd64`, so the build and startup are slower.
   `-host-platform` lets Docker choose the platform instead.

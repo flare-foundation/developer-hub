@@ -137,7 +137,7 @@ contract InstructionSender is ExtensionBase, ITeeExtensionStateVerifier {
     /// @notice Sets the admin on each of `_teeIds`, which must be distinct; the zero address
     /// removes it. Pay at least quoteSetAdmin(_teeIds); the contract keeps any excess.
     /// @dev Each call is numbered, and a TEE applies only a number above the last it applied: an
-    /// instruction can arrive again, or after a newer one. Each TEE keeps the admin in memory:
+    /// instruction can arrive after a newer one. Each TEE keeps the admin in memory:
     /// one that reboots comes back as a new TEE, and needs it again.
     function setAdmin(address _admin, address[] calldata _teeIds)
         external

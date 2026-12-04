@@ -1,4 +1,4 @@
-// Command extension serves tee-node's calls to the extension until it is stopped.
+// Command extension serves fcc-node's calls to the extension until it is stopped.
 package main
 
 import (
