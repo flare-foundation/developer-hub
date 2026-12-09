@@ -1,7 +1,7 @@
 import { Wallet } from "xrpl";
 import {
   getAgentVaults,
-  getOperatorXrplAddresses,
+  getDirectMintingPaymentAddress,
   getPersonalAccountAddress,
   getVaults,
 } from "./utils/smart-accounts";
@@ -23,8 +23,12 @@ async function getVaultBalance(vaultAddress: Address, accountAddress: Address) {
 async function main() {
   const xrplWallet = Wallet.fromSeed(process.env.XRPL_SEED!);
 
-  const operatorXrplAddress = await getOperatorXrplAddresses();
-  console.log("Operator XRPL addresses:", operatorXrplAddress, "\n");
+  const directMintingPaymentAddress = await getDirectMintingPaymentAddress();
+  console.log(
+    "Direct minting payment address:",
+    directMintingPaymentAddress,
+    "\n",
+  );
 
   const personalAccountAddress = await getPersonalAccountAddress(
     xrplWallet.address,

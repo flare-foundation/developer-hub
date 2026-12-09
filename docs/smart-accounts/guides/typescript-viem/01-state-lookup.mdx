@@ -44,7 +44,7 @@ The personal account address is tied to the XRPL address obtained from the XRPL 
 {/* TODO:(Nik) link to upshift and mint guides */}
 
 ```bash
-Operator XRPL addresses: [ 'rEyj8nsHLdgt79KJWzXR5BgF7ZbaohbXwq' ]
+Direct minting payment address: rDhpmiPq4BVBDWMVdSrmkgt8thKyRzGV1p
 
 Personal account address: 0xFd2f0eb6b9fA4FE5bb1F7B26fEE3c647ed103d9F
 
@@ -90,21 +90,20 @@ export const publicClient = createPublicClient({
 With that, we can look at the actual functions.
 All of them rely primarily on the `readContract` function of the Viem `publicClient` to call read functions of contracts on the Flare chain.
 
-## Operator's XRPL addresses
+## Direct minting payment address
 
-{/* TODO:(Nik) update the sentence about in development */}
-The `getOperatorXrplAddresses` calls the `getXrplProviderWallets` function of the `MasterAccountController` contract.
-The function returns an array of XRPL addresses; these are all the registered operator XRPL addresses.
+`getDirectMintingPaymentAddress` reads [`directMintingPaymentAddress`](/fassets/reference/IAssetManager#directmintingpaymentaddress) on `AssetManagerFXRP`.
+That XRPL address receives the `Payment` for a Smart Account instruction.
 
 ```typescript
-export async function getOperatorXrplAddresses() {
-  const result = await publicClient.readContract({
-    address: await getMasterAccountControllerAddress(),
-    abi: coston2.iMasterAccountControllerAbi,
-    functionName: "getXrplProviderWallets",
-    args: [],
+export async function getDirectMintingPaymentAddress() {
+  const assetManagerAddress = await getAssetManagerFXRPAddress();
+  const paymentAddress = await publicClient.readContract({
+    address: assetManagerAddress,
+    abi: coston2.iAssetManagerAbi,
+    functionName: "directMintingPaymentAddress",
   });
-  return result as string[];
+  return paymentAddress;
 }
 ```
 
