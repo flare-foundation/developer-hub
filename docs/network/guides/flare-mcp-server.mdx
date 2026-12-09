@@ -2,13 +2,14 @@
 slug: flare-mcp-server
 title: Flare MCP Server
 sidebar_label: Flare MCP Server
-description: Connect the Flare MCP server to Claude, Cursor, and other AI tools to read Flare state, search the docs, and build unsigned transactions.
+description: Connect the Flare MCP server to Claude, Cursor, Codex, and other AI tools to read Flare state, search the docs, and build unsigned transactions.
 keywords:
   [
     mcp,
     model-context-protocol,
     claude,
     cursor,
+    codex,
     ai-tools,
     ftso,
     fdc,
@@ -20,12 +21,12 @@ sidebar_position: 11
 ---
 
 import CopyButton from "@site/src/components/CopyButton";
+import YouTubeEmbed from "@site/src/components/YouTubeEmbed";
 
 The Flare MCP server connects an AI client to live Flare data through the [Model Context Protocol](https://modelcontextprotocol.io/).
 It searches this documentation, reads chain and protocol state, and builds unsigned transactions for [FTSO](/ftso/overview), [FDC](/fdc/overview), [FAssets](/fassets/overview), [Smart Accounts](/smart-accounts/overview), and [FCC](/fcc/overview).
 
 The server is hosted at `https://mcp.flare.network` <CopyButton textToCopy="https://mcp.flare.network" />.
-It speaks stateless [Streamable HTTP](https://modelcontextprotocol.io/docs/concepts/transports) and returns JSON.
 No API key is required.
 Source code is in the [flare-network-mcp](https://github.com/flare-foundation/flare-network-mcp) repository.
 
@@ -106,6 +107,13 @@ Songbird and Coston networks are also accepted.
 
 ## Setup
 
+[Session 28 of the Flare Builder Online Workshops](https://www.youtube.com/watch?v=Pjdz8xlxWfk) walks through connecting this server and using it to read onchain data and these docs from an AI agent.
+
+<YouTubeEmbed
+  videoId="Pjdz8xlxWfk"
+  title="Flare MCP: Onchain Data and Docs for Your AI Agent"
+></YouTubeEmbed>
+
 ### Quick Connect
 
 On any page of the Developer Hub, open **Copy page** in the top-right corner:
@@ -126,20 +134,37 @@ Check the connection:
 claude mcp list
 ```
 
+### Codex
+
+```bash
+codex mcp add flare --url https://mcp.flare.network
+```
+
+To load only some tools, list them in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.flare]
+url = "https://mcp.flare.network"
+enabled_tools = ["ftso_get_feeds", "ftso_list_feeds", "ftso_lookup_feed"]
+```
+
 ### Cursor
 
-Add this to `~/.cursor/mcp.json`:
+Add this to `~/.cursor/mcp.json`, or to `.cursor/mcp.json` for one project:
 
 ```json
 {
   "mcpServers": {
     "flare": {
-      "type": "http",
       "url": "https://mcp.flare.network"
     }
   }
 }
 ```
+
+### Antigravity
+
+Use the same JSON as Cursor, in `~/.gemini/config/mcp_config.json`.
 
 ### Claude Desktop
 
@@ -160,6 +185,76 @@ Connect it to the remote server with [`mcp-remote`](https://www.npmjs.com/packag
 On macOS the file is `~/Library/Application Support/Claude/claude_desktop_config.json`.
 On Windows it is `%APPDATA%\Claude\claude_desktop_config.json`.
 Restart Claude Desktop after saving it.
+
+### Claude Agent SDK
+
+MCP tools need an allow rule.
+The model still sees the tool list.
+Without `allowedTools`, every tool call is denied.
+The prefix is `mcp__<server key>__`.
+
+```ts
+import { query } from "@anthropic-ai/claude-agent-sdk";
+
+for await (const message of query({
+  prompt: "What is the FLR/USD price?",
+  options: {
+    mcpServers: { flare: { type: "http", url: "https://mcp.flare.network" } },
+    allowedTools: ["mcp__flare__*"],
+  },
+})) {
+  if (message.type === "result" && message.subtype === "success")
+    console.log(message.result);
+}
+```
+
+In Python, pass the same values as `mcp_servers` and `allowed_tools` to `ClaudeAgentOptions`.
+
+### Claude Messages API
+
+Send the beta header `mcp-client-2025-11-20`.
+
+```json
+{
+  "mcp_servers": [
+    { "type": "url", "url": "https://mcp.flare.network", "name": "flare" }
+  ],
+  "tools": [{ "type": "mcp_toolset", "mcp_server_name": "flare" }]
+}
+```
+
+The connector supports tool calls only.
+Prompts, resources, and skills stay on the server.
+Tool descriptions name the next tool in each workflow, so the steps still reach the model.
+
+### OpenAI Responses API
+
+The API asks for approval before every MCP call.
+This server is read-only, and transaction builders return unsigned transactions, so `require_approval` can be `"never"`.
+`defer_loading` with the `tool_search` tool (`gpt-5.4` and later) loads a tool definition when the model needs it.
+
+```json
+{
+  "tools": [
+    {
+      "type": "mcp",
+      "server_label": "flare",
+      "server_url": "https://mcp.flare.network",
+      "require_approval": "never",
+      "defer_loading": true
+    },
+    { "type": "tool_search" }
+  ]
+}
+```
+
+### Loading fewer tools
+
+Some clients cap how many tools they load.
+Every tool name starts with its area, such as `fassets_`, `fdc_`, `ftso_`, `sa_`, or `delegation_`.
+Allow one area per connection with `enabled_tools` in Codex, `allowed_tools` on the OpenAI MCP tool, or `"default_config": { "enabled": false }` plus per-tool `configs` on the Messages API `mcp_toolset`.
+In the Agent SDK, `allowedTools: ["mcp__flare__ftso_*"]` limits which calls run, and the other tools stay visible.
+The server always serves the full list.
 
 ### Other MCP Clients
 
@@ -184,20 +279,28 @@ Explore the tools below.
 | `chain_get_transaction` | Receipt, fee, decoded method, and decoded logs. A reverted transaction is replayed to recover the revert reason. Omit `network` to search the other Flare networks |
 | `chain_get_logs`        | `eth_getLogs` by address or registry name, event signature, and indexed arguments, decoded. Ranges are split into 30-block chunks, up to 3000 blocks, newest first |
 
+Decoded logs use the Flare periphery ABIs plus ERC-20 and ERC-721.
+ERC-20 `Transfer` and `Approval` logs include the token symbol and a formatted amount, and registry addresses are labelled with their name.
+A reverted transaction is replayed at its parent block when the RPC still has that state, and otherwise at the latest block.
+
 ### Registry and contracts
 
-| Tool                            | Purpose                                                                                                                  |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `registry_list_contracts`       | Every name registered in the FlareContractRegistry, with an optional filter                                              |
-| `registry_get_contract_address` | Resolve one name, such as `AssetManagerFXRP`, `FdcHub`, or `FtsoV2`                                                      |
-| `contract_explore`              | Any address or registry name: verification, proxy or diamond facets, token detection, functions, and current view values |
-| `contract_read`                 | `eth_call` a function by name or signature. The call is simulated and is not sent                                        |
+| Tool                            | Purpose                                                                                                                                                                                                                                                                                  |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `registry_list_contracts`       | Every name registered in the FlareContractRegistry, with an optional filter                                                                                                                                                                                                              |
+| `registry_get_contract_address` | Resolve one name, such as `AssetManagerFXRP`, `FdcHub`, or `FtsoV2`                                                                                                                                                                                                                      |
+| `contract_explore`              | Any address or registry name: EOA or contract (including EIP-7702 delegation), verification, proxy or diamond facets, token detection, functions, and current view values. FTSO feed IDs in those values are named in `feedNames`. `filter` narrows a large ABI such as the AssetManager |
+| `contract_read`                 | `eth_call` a function by name, signature, or a full human-readable ABI. The call is simulated and is not sent. Reverts are decoded, and FTSO feed IDs in the result are named in `feedNames`                                                                                             |
 
 ### Documentation
 
-`docs_search` ranks pages from the live [`llms.txt`](pathname:///llms.txt) index using the title, URL, and short description.
-`docs_fetch` then reads that page as Markdown from `https://dev.flare.network`.
+`docs_search` searches sections of the live Developer Hub.
+It reads every Markdown page linked from [`llms.txt`](pathname:///llms.txt), splits each page on headings, and ranks them with BM25: heading path, then page title, then section text.
+Each hit is a heading path, a link with a `#anchor`, and an excerpt.
+The section index rebuilds in the background when `llms.txt` changes or the index is a day old.
+`docs_fetch` reads one page, or one section when `section` or a `#anchor` is set.
 A URL without `.md` is fetched as its Markdown twin, for example `/ftso/overview` becomes `/ftso/overview.md`.
+Only `https://dev.flare.network` URLs are accepted, and redirects are rejected.
 
 | Tool          | Purpose                                  |
 | ------------- | ---------------------------------------- |
@@ -210,16 +313,16 @@ A URL without `.md` is fetched as its Markdown twin, for example `/ftso/overview
 Block-latency values come from `FtsoV2`.
 Anchor values are the Scaling feeds, returned with Merkle proofs from the Data Availability Layer.
 
-| Tool                              | Purpose                                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `ftso_list_feeds`                 | Block-latency feeds from `FastUpdatesConfiguration`: index, feed ID, name, and category          |
-| `ftso_lookup_feed`                | One feed: ID, category, current block-latency value, latest anchor value, and a Solidity snippet |
-| `ftso_feed_id`                    | Encode a name such as `BTC` to its bytes21 ID (`BTC/USD`), or decode an ID                       |
-| `ftso_get_feeds`                  | Current block-latency values from `FtsoV2.getFeedsById`                                          |
-| `ftso_get_cross_rate`             | A cross pair from two feeds that share a quote, for example BTC/ETH from BTC/USD and ETH/USD     |
-| `ftso_get_anchor_feeds`           | Scaling anchor values with Merkle proofs, checked with `FtsoV2.verifyFeedData`                   |
-| `ftso_get_volatility_incentive`   | `FastUpdateIncentiveManager` sample size, price, range, and recent update counts                 |
-| `ftso_build_volatility_incentive` | Unsigned `offerIncentive` transaction that raises the expected sample size for a period          |
+| Tool                              | Purpose                                                                                                                             |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `ftso_list_feeds`                 | Block-latency feeds from `FastUpdatesConfiguration`: index, feed ID, name, and category                                             |
+| `ftso_lookup_feed`                | One feed: ID, category, current block-latency value, latest anchor value, and a Solidity snippet. Suggests close matches            |
+| `ftso_feed_id`                    | Encode a name such as `BTC` to its bytes21 ID (`BTC/USD`), or decode an ID                                                          |
+| `ftso_get_feeds`                  | Current block-latency values from `FtsoV2.getFeedsById`. Unknown feeds are listed in `unknownFeeds` and the rest are still returned |
+| `ftso_get_cross_rate`             | A cross pair from two feeds that share a quote, for example BTC/ETH from BTC/USD and ETH/USD                                        |
+| `ftso_get_anchor_feeds`           | Scaling anchor values with Merkle proofs, checked with `FtsoV2.verifyFeedData`                                                      |
+| `ftso_get_volatility_incentive`   | `FastUpdateIncentiveManager` sample size, price, range, and recent update counts                                                    |
+| `ftso_build_volatility_incentive` | Unsigned `offerIncentive` transaction that raises the expected sample size for a period                                             |
 
 ### FDC
 
@@ -229,15 +332,15 @@ A transaction then calls `FdcHub.requestAttestation` and pays the fee.
 After the voting round finalizes, the proof is read from the Data Availability Layer.
 A contract then calls `FdcVerification`.
 
-| Tool                            | Purpose                                                                                                                |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `fdc_lookup_attestation_type`   | What an attestation type proves, its source chains, request and response fields, and an example request body           |
-| `fdc_prepare_request`           | ABI-encode a request through the verifier (`XRPPayment`, `Payment`, `AddressValidity`, and others) and quote the fee   |
-| `fdc_prepare_evm_transaction`   | An `EVMTransaction` request for Ethereum, Flare, or Songbird. Testnets use Sepolia, Coston2, or Coston                 |
-| `fdc_build_attestation_request` | Unsigned `FdcHub.requestAttestation` transaction. The voting round from that transaction is what `fdc_get_proof` needs |
-| `fdc_get_proof`                 | Wait for finalization, fetch the proof from the Data Availability Layer, and decode it                                 |
-| `fdc_verify_proof`              | Check a proof onchain with `FdcVerification.verify<Type>()`                                                            |
-| `fdc_get_round_status`          | Current voting round, and whether a round is finalized on the Relay                                                    |
+| Tool                            | Purpose                                                                                                                                                                                                                                        |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fdc_lookup_attestation_type`   | What an attestation type proves, its source chains, request and response fields, and an example request body                                                                                                                                   |
+| `fdc_prepare_request`           | ABI-encode a request through the verifier (`XRPPayment`, `Payment`, `AddressValidity`, and others) and quote the fee                                                                                                                           |
+| `fdc_prepare_evm_transaction`   | An `EVMTransaction` request for Ethereum, Flare, or Songbird. Testnets use Sepolia, Coston2, or Coston                                                                                                                                         |
+| `fdc_build_attestation_request` | Unsigned `FdcHub.requestAttestation` transaction. After it is sent, `fdc_get_proof` takes `requestTxHash` and derives the voting round                                                                                                         |
+| `fdc_get_proof`                 | Fetch the proof from the Data Availability Layer once the round is there, decoded into `{ merkleProof, data }`. Over HTTP the wait is at most 20 seconds. A round that is not ready yet returns `pending`, `retryAfterSeconds`, and `nextStep` |
+| `fdc_verify_proof`              | Check a proof onchain with `FdcVerification.verify<Type>()`                                                                                                                                                                                    |
+| `fdc_get_round_status`          | Current voting round, and whether a round is finalized on the Relay                                                                                                                                                                            |
 
 `Web2Json` is deprecated.
 For Web2 data, build a [Flare Compute Extension](/fcc/overview) on FCC.
@@ -262,25 +365,25 @@ See [Redemption](/fassets/redemption).
 
 #### FAssets Reads
 
-| Tool                                 | Purpose                                                                                 |
-| ------------------------------------ | --------------------------------------------------------------------------------------- |
-| `fassets_list`                       | All FAssets from `AssetManagerController.getAssetManagers()`                            |
-| `fassets_get_info`                   | AssetManager and token address, lot size, supply, cap, pause state, and fees            |
-| `fassets_get_settings`               | The full `getSettings()` struct                                                         |
-| `fassets_get_collateral_types`       | Vault and pool collateral tokens and ratios                                             |
-| `fassets_list_agents`                | Available agents, with fee, free lots, status, and name                                 |
-| `fassets_get_agent_info`             | Agent state plus the AgentOwnerRegistry name, description, icon, and terms              |
-| `fassets_get_minting_info`           | Core Vault address, fees, hourly and daily rate-limit windows, and minting cap headroom |
-| `fassets_prepare_minting_payment`    | XRPL payment to plan: gross amount, fee split, memo, and a rate-limit check             |
-| `fassets_encode_minting_memo`        | Encode a 32-byte or 48-byte minting memo                                                |
-| `fassets_get_minting_status`         | Whether a mint is delayed, looked up by XRPL transaction ID                             |
-| `fassets_get_minting_tags`           | Destination-tag lookup by ID or owner, and the reservation fee                          |
-| `fassets_get_collateral_reservation` | Legacy collateral reservation and fee quote. Removed at the end of 2026                 |
-| `fassets_get_redemption_info`        | Balance, `redeemableNow` from the redemption queue, fees, and `maxRedeemedTickets`      |
-| `fassets_get_redemption_request`     | Status of one redemption request                                                        |
-| `fassets_get_redemption_queue`       | Redemption ticket queue, global or for one agent                                        |
-| `fassets_get_core_vault_info`        | Core Vault manager, availability, and fees                                              |
-| `fassets_get_balance`                | FAsset and native balance of an address                                                 |
+| Tool                                 | Purpose                                                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `fassets_list`                       | All FAssets from `AssetManagerController.getAssetManagers()`                                                  |
+| `fassets_get_info`                   | AssetManager and token address, lot size, supply, cap, pause state, and fees                                  |
+| `fassets_get_settings`               | The full `getSettings()` struct                                                                               |
+| `fassets_get_collateral_types`       | Vault and pool collateral tokens and ratios                                                                   |
+| `fassets_list_agents`                | Available agents, with fee, free lots, status, name, and lot size, or all vaults                              |
+| `fassets_get_agent_info`             | Agent state plus the AgentOwnerRegistry name, description, icon, and terms                                    |
+| `fassets_get_minting_info`           | Core Vault address, fees, hourly and daily rate-limit windows, large-mint threshold, and minting cap headroom |
+| `fassets_prepare_minting_payment`    | XRPL payment to plan: gross amount, fee split, memo, and a rate-limit check                                   |
+| `fassets_encode_minting_memo`        | Encode a 32-byte or 48-byte minting memo                                                                      |
+| `fassets_get_minting_status`         | Whether a mint is delayed, looked up by XRPL transaction ID                                                   |
+| `fassets_get_minting_tags`           | Destination-tag lookup by ID or owner, and the reservation fee                                                |
+| `fassets_get_collateral_reservation` | Legacy collateral reservation and fee quote. Removed at the end of 2026                                       |
+| `fassets_get_redemption_info`        | Balance, `redeemableNow` from the redemption queue, fees, and `maxRedeemedTickets`                            |
+| `fassets_get_redemption_request`     | Status of one redemption request                                                                              |
+| `fassets_get_redemption_queue`       | Redemption ticket queue, global or for one agent                                                              |
+| `fassets_get_core_vault_info`        | Core Vault manager, availability, and fees                                                                    |
+| `fassets_get_balance`                | FAsset and native balance of an address                                                                       |
 
 #### Transaction builders
 
@@ -307,10 +410,10 @@ See [Redemption](/fassets/redemption).
 
 | Tool                            | Purpose                                                                                                                      |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `sa_get_info`                   | Operator XRPL wallets, Core Vault address, executor, per-instruction fees, and registered vaults                             |
-| `sa_get_account`                | Personal account for an XRPL address: deployed, nonce, pinned executor, and balances                                         |
+| `sa_get_info`                   | Operator XRPL wallets, Core Vault address, executor, per-instruction fees, Firelight and Upshift vaults, and agent vaults    |
+| `sa_get_account`                | Personal account for an XRPL address, or a check of a Flare address: deployed, nonce, pinned executor, and balances          |
 | `sa_encode_instruction`         | Payment-reference instruction (FXRP transfer or redeem, or a Firelight or Upshift vault action) and the XRPL payment to send |
-| `sa_decode_instruction`         | Decode a payment reference or a direct-minting memo                                                                          |
+| `sa_decode_instruction`         | Decode a payment reference or a direct-minting memo (`0xFE`, `0xFF`, `0xE0`, `0xE1`)                                         |
 | `sa_build_custom_instruction`   | Arbitrary calls from the personal account, with the exact Core Vault payment                                                 |
 | `sa_build_recovery_instruction` | Skip-memo and fast-forward-nonce recovery memos, checked against current account state                                       |
 | `sa_build_executor_transaction` | Unsigned `executeDirectMintingWithData(proof, userOpData)`                                                                   |
@@ -320,8 +423,9 @@ See [Redemption](/fassets/redemption).
 
 [FCC](/fcc/overview) runs Flare Compute Extensions inside Trusted Execution Environments.
 Results and signed actions can be verified onchain.
-`FlareTeeManager` is registered on Coston2, Coston, and Songbird.
-FCC is in the final stages of development, so use Coston2 and treat the interfaces as subject to change.
+The FCC tools call `FlareTeeManager` from the FlareContractRegistry on Flare Mainnet, Coston2, Songbird, and Coston.
+FCC is in the final stages of development.
+Prefer Coston2 when you are trying an extension, and treat the interfaces as subject to change.
 An extension's own `InstructionSender` submits instructions, after data providers reach sufficient signature weight.
 This server reads FCC state and instruction results.
 Deploy and register an extension with the [fce-extension-scaffold](https://github.com/flare-foundation/fce-extension-scaffold).
@@ -345,29 +449,29 @@ P-chain staking itself is a P-chain transaction.
 Stake in the [Flare Portal](https://portal.flare.network) or with the [Flare Stake tool](/network/guides/using-flare-stake-tool).
 This server reads the mirrored stakes and can build the reward claim.
 
-| Tool                              | Purpose                                                                                      |
-| --------------------------------- | -------------------------------------------------------------------------------------------- |
-| `wnat_get_balance`                | Native and wrapped balances, and WNat total supply                                           |
-| `wnat_build_wrap`                 | Unsigned `WNat.deposit` or `depositTo`. Warns when no native token is left for gas           |
-| `wnat_build_unwrap`               | Unsigned `WNat.withdraw`. Omit `amount` to unwrap the whole balance                          |
-| `delegation_list_providers`       | Data providers for a reward epoch: delegation address, name, fee, vote power, and node count |
-| `delegation_get_status`           | WNat balance, vote power, current delegations, and mirrored P-chain stakes                   |
-| `delegation_build_delegate`       | Unsigned `WNat.batchDelegate` to up to two providers. Replaces existing delegations          |
-| `delegation_build_undelegate_all` | Unsigned `WNat.undelegateAll`                                                                |
-| `rewards_get_state`               | Unclaimed `RewardManager` rewards by epoch and claim type                                    |
-| `rewards_build_claim`             | Unsigned `RewardManager.claim` for initialized rewards. Optionally receive them wrapped      |
-| `staking_get_stakes`              | P-chain stakes mirrored by `PChainStakeMirror` on Flare and Coston2                          |
+| Tool                              | Purpose                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `wnat_get_balance`                | Native and wrapped balances, and WNat total supply                                                      |
+| `wnat_build_wrap`                 | Unsigned `WNat.deposit` or `depositTo`. Warns when no native token is left for gas                      |
+| `wnat_build_unwrap`               | Unsigned `WNat.withdraw`. Omit `amount` to unwrap the whole balance                                     |
+| `delegation_list_providers`       | Data providers for a reward epoch: delegation address, name, fee, vote power, and node count            |
+| `delegation_get_status`           | WNat balance, vote power, current delegations, and mirrored P-chain stakes                              |
+| `delegation_build_delegate`       | Unsigned `WNat.batchDelegate` to up to two providers. Replaces existing delegations                     |
+| `delegation_build_undelegate_all` | Unsigned `WNat.undelegateAll`                                                                           |
+| `rewards_get_state`               | Unclaimed `RewardManager` rewards by epoch and claim type (`WNAT`, `MIRROR`, `FEE`, `DIRECT`, `CCHAIN`) |
+| `rewards_build_claim`             | Unsigned `RewardManager.claim` for initialized rewards. Optionally receive them wrapped                 |
+| `staking_get_stakes`              | P-chain stakes mirrored by `PChainStakeMirror` on Flare and Coston2                                     |
 
 ### P-chain, governance, and randomness
 
-| Tool                        | Purpose                                                                                                       |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `pchain_get_validators`     | Current validators: own and delegated stake, fee, uptime, and the FTSO data provider registered for each node |
-| `pchain_get_validator`      | One node, including reward owners, BLS key, and delegators                                                    |
-| `pchain_get_balance`        | Unlocked, locked, and staked balance of bech32 P-chain addresses (`P-flare1…`, `P-costwo1…`)                  |
-| `governance_list_proposals` | FIP, SIP, and STP proposals: title, status, voting outcome, and links                                         |
-| `governance_get_proposal`   | One proposal (`FIP.16`, `sip5`, `STP_13`): metadata and description                                           |
-| `rng_get_random_number`     | `RandomNumberV2` value for the latest or a given voting round. Use it when `isSecure` is true                 |
+| Tool                        | Purpose                                                                                                                                                                                                         |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pchain_get_validators`     | Current validators: own and delegated stake, fee, uptime, and the FTSO data provider registered for each node. Filter by node ID, provider name, or connected only, and sort by stake, uptime, fee, or end time |
+| `pchain_get_validator`      | One node, including reward owners, BLS key, and delegators                                                                                                                                                      |
+| `pchain_get_balance`        | Unlocked, locked, and staked balance of bech32 P-chain addresses (`P-flare1…`, `P-costwo1…`)                                                                                                                    |
+| `governance_list_proposals` | FIP, SIP, and STP proposals: title, status, voting outcome, and links                                                                                                                                           |
+| `governance_get_proposal`   | One proposal (`FIP.16`, `sip5`, `STP_13`): metadata and description                                                                                                                                             |
+| `rng_get_random_number`     | `RandomNumberV2` value for the latest or a given voting round. Use it when `isSecure` is true. With `max` (and optional `min` and `count`), it also derives integers from that value                            |
 
 A new random value is produced about every 90 seconds.
 A contract that needs the value should call `getRandomNumber()` itself.
@@ -385,6 +489,21 @@ Clients that support MCP resources can attach this reference data without a tool
 | `fdc://attestation-types`        | Each FDC attestation type, what it proves, and the tool that prepares it              |
 | `fdc://attestation-types/{type}` | Request and response fields for one attestation type, plus an example request         |
 | `proposals://index`              | FIP, SIP, and STP proposals with status and voting outcome                            |
+
+### Skills
+
+The server ships workflows as Agent Skills.
+Claude and Claude Code load a skill when the task matches its description.
+Other clients use the prompts below, which walk through the same steps.
+These skills ship with the MCP server.
+[Flare AI Skills](/network/guides/flare-ai-skills) are a separate package for writing Flare code.
+
+| Skill                | What it walks through                                                                                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mint-fxrp`          | Minting info, the XRPL payment to the Core Vault, status, then self-execute with an FDC proof if no executor did                                                      |
+| `redeem-fxrp`        | `redeemableNow`, redeem (with a destination tag when the XRPL address needs one), follow each redemption request, and payment default if an agent misses the deadline |
+| `delegate-and-claim` | Current delegation, unclaimed rewards, up to two data providers, delegate, and claim                                                                                  |
+| `choose-validator`   | Compare P-chain validators by end time, uptime, fee, and stake, and recommend one. Staking stays in the Flare Portal or `flare-stake`                                 |
 
 ### Prompts
 
