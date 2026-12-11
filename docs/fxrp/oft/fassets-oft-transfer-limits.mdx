@@ -130,6 +130,52 @@ Use `getAmountCanBeSent` / `getAmountCanBeReceived` for effective remaining capa
 
 Rate-limit configuration (`setOutgoingRateLimits`, `setDefaultOutgoingRateLimit`, and the incoming equivalents) is owner/governance only.
 
+## Configured Limits
+
+:::warning[Check these caps on-chain]
+The tables below are a snapshot from 11 December 2026.
+Governance can change `limit` and `window` on each OFT.
+Read the live values from the contract on the chain that enforces the cap before you send.
+The `defaultOutgoingRateLimit` and `defaultIncomingRateLimit` view functions return the fallback.
+The `outgoingRateLimit(dstEid)` and `incomingRateLimit(srcEid)` view functions return a per-eid override.
+The `getAmountCanBeSent` and `getAmountCanBeReceived` view functions return remaining capacity after decay.
+Smart contract addresses are on the [OFT deployments](/fxrp/oft#deployments) table.
+:::
+
+A per-eid entry applies only when its `window` is greater than 0.
+When `window` is 0, the contract default applies.
+
+### Mainnet
+
+`FAssetOFTAdapter` on Flare and `FXRPOFT` on HyperEVM, Ethereum, Base, BNB Smart Chain, Monad, and Katana use the same default:
+
+| Direction | Limit          | Window |
+| --------- | -------------- | ------ |
+| Outgoing  | 4,000,000 FXRP | 3600s  |
+| Incoming  | 4,000,000 FXRP | 3600s  |
+
+The Flare adapter and the Ethereum OFT each store a per-eid cap for the other chain, on both the outgoing side and the incoming side:
+
+| Contract                 | Endpoint             | Outgoing        | Incoming        | Window |
+| ------------------------ | -------------------- | --------------- | --------------- | ------ |
+| Flare `FAssetOFTAdapter` | Ethereum EID `30101` | 20,000,000 FXRP | 20,000,000 FXRP | 3600s  |
+| Ethereum `FXRPOFT`       | Flare EID `30295`    | 20,000,000 FXRP | 20,000,000 FXRP | 3600s  |
+
+Every other mainnet pathway has `window == 0` on both contracts, so each leg uses the 4,000,000 FXRP default.
+That includes Ethereum routes to HyperEVM, Base, BNB Smart Chain, Monad, and Katana.
+
+### Coston2
+
+The Coston2 adapter, Sepolia `FXRPOFT`, and Hyperliquid testnet `FXRPOFT` use this default:
+
+| Direction | Limit          | Window |
+| --------- | -------------- | ------ |
+| Outgoing  | 1,000,000 FXRP | 3600s  |
+| Incoming  | 1,500,000 FXRP | 3600s  |
+
+Peers on those contracts, including Sepolia EID `40161` on the Coston2 adapter, have `window == 0`, so the defaults apply.
+The script below reads that adapter.
+
 ## Transfer Limits Script
 
 <CodeBlock language="typescript" title="getOftTransferLimits.ts">
@@ -160,16 +206,16 @@ Network: Coston2
 Remote EID: 40161 (Sepolia)
 
 outgoingRateLimit(40161):
-consumed: 10000000 (10 FXRP)
-lastUpdated: 1790081729
+consumed: 0 (0 FXRP)
+lastUpdated: 1796994263
 limit: 0 (0 FXRP)
 window: 0s (use default)
 defaultOutgoingRateLimit():
 limit: 1000000000000 (1000000 FXRP)
 window: 3600s
 incomingRateLimit(40161):
-consumed: 1000000 (1 FXRP)
-lastUpdated: 1790081154
+consumed: 9999999 (9.999999 FXRP)
+lastUpdated: 1796994708
 limit: 0 (0 FXRP)
 window: 0s (use default)
 defaultIncomingRateLimit():
@@ -188,8 +234,9 @@ note: per-eid window is 0, so the default incoming limit applies
 
 ````
 
-Raw `outgoingRateLimit` can still show leftover `consumedTransferCapacity` while `getAmountCanBeSent` reports `0` consumed after decay.
-That is expected: the raw getter does not apply decay or the default fallback.
+Raw `incomingRateLimit` can still show leftover `consumedTransferCapacity` while `getAmountCanBeReceived` reports `0` consumed after decay.
+The same split applies to `outgoingRateLimit` and `getAmountCanBeSent`.
+The raw getters do not apply decay or the default fallback.
 </details>
 
 ## Code Breakdown
