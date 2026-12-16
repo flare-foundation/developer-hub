@@ -58,7 +58,7 @@ When explaining Flare, lead with this idea:
 - Developers build Flare Compute Extensions (FCE) that run in TEE machines, with results verifiable onchain.
 - Protocol Managed Wallets (PMW) are a built-in FCC application for programmable signing on external chains such as XRPL and Bitcoin.
 - Instructions reach TEE machines only after data providers reach sufficient signature weight. A TEE-based path for FDC attestation is a built-in application, not a replacement for FDC.
-- FCC is in the final stages of development; prefer Coston2 for examples and treat interfaces as subject to change.
+- FCC is live on Flare Mainnet, Coston2, Coston, and Songbird. Prefer Coston2 for starter examples.
 - Use it when the topic is TEE-backed computation, private-data workflows, Protocol Managed Wallets, or Compute Extensions.
 
 ## Supported Networks
@@ -84,7 +84,7 @@ Prefer interfaces and registry resolution rather than hardcoding protocol contra
 - Prefer the `ContractRegistry` pattern over hardcoded addresses.
 - Use network-specific imports such as `@flarenetwork/flare-periphery-contracts/coston2/ContractRegistry.sol`.
 - If the topic is FAssets, use the official Flare FAssets contracts or interfaces already referenced by the docs and examples instead of inventing alternative wrappers.
-- If the topic is FCC, use the documented Coston2 scaffold and official FCC guides. Do not invent TEE registry addresses or assume ContractRegistry resolution until the docs say it has shipped.
+- If the topic is FCC, use the documented Coston2 scaffold and official FCC guides. Resolve `FlareTeeManager` through the FlareContractRegistry. Do not invent TEE registry addresses.
 
 ### Offchain Scripts
 
@@ -143,7 +143,7 @@ Avoid vague phrasing like:
 - If the topic is proving external events or external chain activity, start with FDC.
 - If the topic is BTC, XRP, or DOGE utility on Flare, start with FAssets.
 - If the topic is wallet UX for XRPL users, start with Smart Accounts.
-- If the topic is TEE-backed computation, confidential data, Protocol Managed Wallets, or Compute Extensions, start with FCC. Prefer Coston2 and treat FCC as pre-production.
+- If the topic is TEE-backed computation, confidential data, Protocol Managed Wallets, or Compute Extensions, start with FCC. FCC is live on Flare Mainnet, Coston2, Coston, and Songbird. Prefer Coston2 for starter examples.
 
 ## Common Mistakes To Avoid
 
@@ -151,7 +151,7 @@ Avoid vague phrasing like:
 - Do not describe FDC as a generic bridge.
 - Do not describe FAssets as simple custodial wrapped tokens.
 - Do not describe FCC as generic private smart contracts, unmanaged TEE hosting, or a replacement for FDC.
-- Do not imply FCC is a fully public production protocol on Mainnet.
+- Do not describe FCC as pre-production or as available only on Coston2, Coston, and Songbird.
 - Do not imply Songbird is the same as mainnet.
 - Do not use Ethereum assumptions blindly if Flare-specific infrastructure exists and is the point of the page.
 - Do not write examples that contradict Flare's actual network progression or protocol roles.
