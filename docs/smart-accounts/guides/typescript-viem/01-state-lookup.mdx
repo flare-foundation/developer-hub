@@ -44,7 +44,7 @@ The personal account address is tied to the XRPL address obtained from the XRPL 
 {/* TODO:(Nik) link to upshift and mint guides */}
 
 ```bash
-Direct minting payment address: rDhpmiPq4BVBDWMVdSrmkgt8thKyRzGV1p
+Direct minting payment address (Coston2 sample): rDhpmiPq4BVBDWMVdSrmkgt8thKyRzGV1p
 
 Personal account address: 0xFd2f0eb6b9fA4FE5bb1F7B26fEE3c647ed103d9F
 
@@ -290,8 +290,18 @@ async function getVaultBalance(vaultAddress: Address, accountAddress: Address) {
 
 ## Agent vaults
 
-Smart account instructions, which include a minting step (`FXRPCollateralReservation`, `FirelightCollateralReservationAndDeposit`, and `UpshiftCollateralReservationAndDeposit`), require the user to specify the ID of the agent vault they wish to use.
-We obtain the list of all the registered agent vaults in a similar way to how we do for the deposit vaults.
+:::warning[Deprecated]
+`getAgentVaults` lists agent vaults for the collateral-reservation mint path (`FXRPCollateralReservation`, `FirelightCollateralReservationAndDeposit`, and `UpshiftCollateralReservationAndDeposit`).
+That path is deprecated and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address.
+Mint FXRP with one XRPL payment to the Core Vault address from `getDirectMintingPaymentAddress`.
+See [Minting](/fassets/minting).
+The Coston2 sample above is not the Flare Mainnet Core Vault address.
+Read `directMintingPaymentAddress()` on the network you are paying.
+:::
+
+The call below is the same shape as the deposit-vault lookup.
+It is not a step in current minting.
 
 ```typescript
 export type AgentVault = {

@@ -365,59 +365,65 @@ See [Redemption](/fassets/redemption).
 
 #### FAssets Reads
 
-| Tool                                 | Purpose                                                                                                       |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `fassets_list`                       | All FAssets from `AssetManagerController.getAssetManagers()`                                                  |
-| `fassets_get_info`                   | AssetManager and token address, lot size, supply, cap, pause state, and fees                                  |
-| `fassets_get_settings`               | The full `getSettings()` struct                                                                               |
-| `fassets_get_collateral_types`       | Vault and pool collateral tokens and ratios                                                                   |
-| `fassets_list_agents`                | Available agents, with fee, free lots, status, name, and lot size, or all vaults                              |
-| `fassets_get_agent_info`             | Agent state plus the AgentOwnerRegistry name, description, icon, and terms                                    |
-| `fassets_get_minting_info`           | Core Vault address, fees, hourly and daily rate-limit windows, large-mint threshold, and minting cap headroom |
-| `fassets_prepare_minting_payment`    | XRPL payment to plan: gross amount, fee split, memo, and a rate-limit check                                   |
-| `fassets_encode_minting_memo`        | Encode a 32-byte or 48-byte minting memo                                                                      |
-| `fassets_get_minting_status`         | Whether a mint is delayed, looked up by XRPL transaction ID                                                   |
-| `fassets_get_minting_tags`           | Destination-tag lookup by ID or owner, and the reservation fee                                                |
-| `fassets_get_collateral_reservation` | Legacy collateral reservation and fee quote. Removed at the end of 2026                                       |
-| `fassets_get_redemption_info`        | Balance, `redeemableNow` from the redemption queue, fees, and `maxRedeemedTickets`                            |
-| `fassets_get_redemption_request`     | Status of one redemption request                                                                              |
-| `fassets_get_redemption_queue`       | Redemption ticket queue, global or for one agent                                                              |
-| `fassets_get_core_vault_info`        | Core Vault manager, availability, and fees                                                                    |
-| `fassets_get_balance`                | FAsset and native balance of an address                                                                       |
+| Tool                                 | Purpose                                                                                                        |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `fassets_list`                       | All FAssets from `AssetManagerController.getAssetManagers()`                                                   |
+| `fassets_get_info`                   | AssetManager and token address, lot size, supply, cap, pause state, and fees                                   |
+| `fassets_get_settings`               | The full `getSettings()` struct                                                                                |
+| `fassets_get_collateral_types`       | Vault and pool collateral tokens and ratios                                                                    |
+| `fassets_list_agents`                | Available agents, with fee, free lots, status, name, and lot size, or all vaults                               |
+| `fassets_get_agent_info`             | Agent state plus the AgentOwnerRegistry name, description, icon, and terms                                     |
+| `fassets_get_minting_info`           | Core Vault address, fees, hourly and daily rate-limit windows, large-mint threshold, and minting cap headroom  |
+| `fassets_prepare_minting_payment`    | XRPL payment to plan: gross amount, fee split, memo, and a rate-limit check                                    |
+| `fassets_encode_minting_memo`        | Encode a 32-byte or 48-byte minting memo                                                                       |
+| `fassets_get_minting_status`         | Whether a mint is delayed, looked up by XRPL transaction ID                                                    |
+| `fassets_get_minting_tags`           | Destination-tag lookup by ID or owner, and the reservation fee                                                 |
+| `fassets_get_collateral_reservation` | Deprecated collateral-reservation quote. Removed at the end of 2026. Do not pay the agent's underlying address |
+| `fassets_get_redemption_info`        | Balance, `redeemableNow` from the redemption queue, fees, and `maxRedeemedTickets`                             |
+| `fassets_get_redemption_request`     | Status of one redemption request                                                                               |
+| `fassets_get_redemption_queue`       | Redemption ticket queue, global or for one agent                                                               |
+| `fassets_get_core_vault_info`        | Core Vault manager, availability, and fees                                                                     |
+| `fassets_get_balance`                | FAsset and native balance of an address                                                                        |
 
 #### Transaction builders
 
-| Tool                                           | Contract call                                                                                |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `fassets_build_execute_minting`                | `executeDirectMinting` with an `XRPPayment` proof                                            |
-| `fassets_build_mark_unblocked_minting_allowed` | `markUnblockedDirectMintingAllowed`                                                          |
-| `fassets_build_reserve_minting_tag`            | `MintingTagManager.reserve`, which pays the reservation fee                                  |
-| `fassets_build_set_minting_tag_recipient`      | Set the recipient on a minting tag                                                           |
-| `fassets_build_set_minting_tag_executor`       | Set the executor on a minting tag                                                            |
-| `fassets_build_transfer_minting_tag`           | Transfer a minting tag                                                                       |
-| `fassets_build_redeem`                         | `redeem`, `redeemAmount`, or `redeemWithTag` when the XRPL address needs a destination tag   |
-| `fassets_build_redemption_payment_default`     | Payment-default after an agent misses the deadline. Requires a non-payment proof             |
-| `fassets_build_transfer`                       | ERC-20 transfer of the FAsset                                                                |
-| `fassets_build_legacy_reserve_collateral`      | Archived collateral-reservation mint, removed at the end of 2026. Selects the cheapest agent |
-| `fassets_build_legacy_execute_minting`         | Finalize that archived reservation. Removed at the end of 2026                               |
+| Tool                                           | Contract call                                                                                                                             |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `fassets_build_execute_minting`                | `executeDirectMinting` with an `XRPPayment` proof                                                                                         |
+| `fassets_build_mark_unblocked_minting_allowed` | `markUnblockedDirectMintingAllowed`                                                                                                       |
+| `fassets_build_reserve_minting_tag`            | `MintingTagManager.reserve`, which pays the reservation fee                                                                               |
+| `fassets_build_set_minting_tag_recipient`      | Set the recipient on a minting tag                                                                                                        |
+| `fassets_build_set_minting_tag_executor`       | Set the executor on a minting tag                                                                                                         |
+| `fassets_build_transfer_minting_tag`           | Transfer a minting tag                                                                                                                    |
+| `fassets_build_redeem`                         | `redeem`, `redeemAmount`, or `redeemWithTag` when the XRPL address needs a destination tag                                                |
+| `fassets_build_redemption_payment_default`     | Payment-default after an agent misses the deadline. Requires a non-payment proof                                                          |
+| `fassets_build_transfer`                       | ERC-20 transfer of the FAsset                                                                                                             |
+| `fassets_build_legacy_reserve_collateral`      | Deprecated collateral-reservation mint, removed at the end of 2026. Do not pay the agent's underlying address. Selects the cheapest agent |
+| `fassets_build_legacy_execute_minting`         | Deprecated finalizer for that reservation. Removed at the end of 2026. Do not pay the agent's underlying address                          |
 
 ### Smart Accounts
 
 [Smart Accounts](/smart-accounts/overview) let an XRPL user act on Flare without holding FLR.
 `MasterAccountController` is registered on Flare Mainnet and Coston2.
-`sa_encode_instruction` builds a 32-byte payment reference for an operator XRPL wallet.
-`sa_build_custom_instruction` builds a Core Vault memo for arbitrary calls from the personal account.
+Send every XRPL payment to the Core Vault.
+`fassets_prepare_minting_payment` returns that address, the fee split, and the memo.
+`sa_build_custom_instruction` builds a Core Vault memo for transfer, deposit, redeem, claim, or any other call from the personal account.
+A call that mints no FXRP still pays the Core Vault the minting fee and the executor fee.
 
-| Tool                            | Purpose                                                                                                                      |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `sa_get_info`                   | Operator XRPL wallets, Core Vault address, executor, per-instruction fees, Firelight and Upshift vaults, and agent vaults    |
-| `sa_get_account`                | Personal account for an XRPL address, or a check of a Flare address: deployed, nonce, pinned executor, and balances          |
-| `sa_encode_instruction`         | Payment-reference instruction (FXRP transfer or redeem, or a Firelight or Upshift vault action) and the XRPL payment to send |
-| `sa_decode_instruction`         | Decode a payment reference or a direct-minting memo (`0xFE`, `0xFF`, `0xE0`, `0xE1`)                                         |
-| `sa_build_custom_instruction`   | Arbitrary calls from the personal account, with the exact Core Vault payment                                                 |
-| `sa_build_recovery_instruction` | Skip-memo and fast-forward-nonce recovery memos, checked against current account state                                       |
-| `sa_build_executor_transaction` | Unsigned `executeDirectMintingWithData(proof, userOpData)`                                                                   |
-| `sa_check_transaction`          | Whether an XRPL payment was already consumed (`isTransactionIdUsed`)                                                         |
+`sa_encode_instruction` builds the old 32-byte payment reference for an operator XRPL wallet.
+That wallet, and an agent's underlying address, are retired destinations.
+The old path will be removed at the end of 2026.
+
+| Tool                            | Purpose                                                                                                                            |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `sa_get_info`                   | Operator XRPL wallets, Core Vault address, executor, per-instruction fees, Firelight and Upshift vaults, and agent vaults          |
+| `sa_get_account`                | Personal account for an XRPL address, or a check of a Flare address: deployed, nonce, pinned executor, and balances                |
+| `sa_encode_instruction`         | Deprecated operator-wallet payment reference. Removed at the end of 2026. Use `sa_build_custom_instruction` and pay the Core Vault |
+| `sa_decode_instruction`         | Decode a payment reference or a direct-minting memo (`0xFE`, `0xFF`, `0xE0`, `0xE1`)                                               |
+| `sa_build_custom_instruction`   | Arbitrary calls from the personal account, with the exact Core Vault payment                                                       |
+| `sa_build_recovery_instruction` | Skip-memo and fast-forward-nonce recovery memos, checked against current account state                                             |
+| `sa_build_executor_transaction` | Unsigned `executeDirectMintingWithData(proof, userOpData)`                                                                         |
+| `sa_check_transaction`          | Whether an XRPL payment was already consumed (`isTransactionIdUsed`)                                                               |
 
 ### FCC
 

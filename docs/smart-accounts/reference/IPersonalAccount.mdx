@@ -178,7 +178,13 @@ error ApprovalFailed();
 
 ### `CollateralReserved`
 
-Emitted when collateral is reserved for minting FXRP.
+:::warning[Deprecated]
+Collateral-reservation minting is deprecated and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address. `paymentAddress` on the AssetManager [`CollateralReserved`](/fassets/reference/IAssetManagerEvents#collateralreserved) event is not a mint destination.
+Mint FXRP with one XRPL payment to the Core Vault. See [Minting](/fassets/minting).
+:::
+
+Emitted by the archived collateral-reservation mint path.
 
 ```solidity
 event CollateralReserved(
@@ -198,10 +204,9 @@ Parameters:
 - `executorFee`: The fee paid to the executor.
 - `collateralReservationId`: The ID of the collateral reservation.
 
-:::info
-This event does not include the necessary information to complete the minting process.
-When performing minting, the [`CollateralReserved`](/fassets/reference/IAssetManagerEvents#collateralreserved) event emitted by the `IAssetManager` contract should be observed instead.
-:::
+This event does not include a payment address.
+The AssetManager [`CollateralReserved`](/fassets/reference/IAssetManagerEvents#collateralreserved) event does, in `paymentAddress`, and that field is the agent's underlying address.
+Do not send XRP there.
 
 ### `FXrpTransferred`
 
