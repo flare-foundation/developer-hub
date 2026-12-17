@@ -20,13 +20,20 @@ unlisted: false
 import ThemedImage from "@theme/ThemedImage";
 import useBaseUrl from "@docusaurus/useBaseUrl";
 
+:::warning[Deprecated]
+The `bridge instruction` command sends the XRPL payment to an operator wallet.
+That wallet, and an agent's underlying address, are retired destinations.
+The old Flare Smart Accounts payment system will be removed at the end of 2026.
+Send every XRPL payment to the Core Vault, including transfer, deposit, redeem, and claim. See [Minting](/fassets/minting) and [Custom instructions](/smart-accounts/custom-instruction-comparison).
+:::
+
 The [Flare Smart Accounts CLI](https://github.com/flare-foundation/smart-accounts-cli) is a tool written in Python that streamlines the Flare Smart Accounts process by properly structuring and sending XRPL transactions/instructions.
 It has commands corresponding to each Flare Smart Accounts action ([table of instructions](/smart-accounts/overview#instructions-on-xrpl)), as well as other useful debugging features.
 
 :::note
-The CLI executes **only** the transaction on XRPL.
-It does not bridge the instructions to Flare.
-That is done by the operator - a service that Flare runs.
+The CLI executes **only** the transaction on XRPL, and it sends that payment to the retired operator wallet.
+It does not submit the Flare transaction.
+On the current path, an executor finalizes a Core Vault payment with `executeDirectMinting`.
 :::
 
 To use the CLI, first clone [the repository](https://github.com/flare-foundation/smart-accounts-cli) and install the necessary dependencies:
@@ -55,27 +62,33 @@ The script is run in the terminal with a command of the following shape.
 Here is a list of available commands and their positional arguments:
 
 - `encode`
-  - `fxrp-cr`: _(legacy)_ encode FXRP collateral reservation instruction — not the recommended mint path
+  - `fxrp-cr`: _(deprecated, removed at the end of 2026)_ do not pay an agent's underlying address
+    Mint via the Core Vault
   - `fxrp-transfer`: encode FXRP transfer instruction
   - `fxrp-redeem`: encode FXRP redeem instruction
-  - `firelight-cr-deposit`: _(legacy)_ encode Firelight collateral reservation and deposit — not the recommended mint path
+  - `firelight-cr-deposit`: _(deprecated, removed at the end of 2026)_ do not pay an agent's underlying address
+    Mint via the Core Vault, then deposit
   - `firelight-deposit`: encode Firelight deposit instruction
   - `firelight-redeem`: encode Firelight redeem instruction
   - `firelight-claim-withdraw`: encode Firelight claim withdraw instruction
-  - `upshift-cr-deposit`: _(legacy)_ encode Upshift collateral reservation and deposit — not the recommended mint path
+  - `upshift-cr-deposit`: _(deprecated, removed at the end of 2026)_ do not pay an agent's underlying address
+    Mint via the Core Vault, then deposit
   - `upshift-deposit`: encode Upshift deposit instruction
   - `upshift-request-redeem`: encode Upshift request redeem instruction
   - `upshift-claim`: encode Upshift claim instruction
 - `decode`
 - `bridge`
-  - `instruction`: send imputed instruction as a transaction on XRPL
-  - `mint-tx`: _(legacy)_ make a deposit to an agent's vault after CRT — not the recommended mint path
+  - `instruction`: _(deprecated, removed at the end of 2026)_ send the payment to an operator wallet
+    Send it to the Core Vault instead
+  - `mint-tx`: _(deprecated, removed at the end of 2026)_ sends XRP to an agent's underlying address
+    Do not use it
 
 :::tip[Minting FXRP]
 User minting uses [FAssets minting](/fassets/minting): an XRPL payment to the Core Vault with a memo or destination tag.
 For mint-and-action in one payment, use a [memo-field custom instruction](/smart-accounts/memo-field-custom-instruction).
 See [Mint FXRP](/fassets/developer-guides/fassets-mint) and the [Cross-Chain Mint](/smart-accounts/guides/typescript-viem/cross-chain-mint-ts) guide.
-The CLI `fxrp-cr`, `*-cr-deposit`, and `bridge mint-tx` commands encode the legacy collateral-reservation (CRT) path; they may still exist in `smart_accounts.py` but are not the recommended user mint path.
+The CLI `fxrp-cr`, `*-cr-deposit`, and `bridge mint-tx` commands are the deprecated collateral-reservation (CRT) path and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address.
 :::
 
 The positional arguments of the `encode` command correspond to type-command instruction pairs, described in the [FAsset instructions guide](/smart-accounts/fasset-instructions).
@@ -91,9 +104,11 @@ Commands can be piped in the following way.
 <encode_command> | ./smart_accounts.py bridge instruction -
 ```
 
-:::caution[Legacy CRT mint piping]
-Piping `fxrp-cr` / `*-cr-deposit` into `bridge instruction` and then `bridge mint-tx` is the legacy collateral-reservation mint path.
-Prefer [FAssets minting](/fassets/minting) for minting, then use CLI encode + `bridge instruction` only for transfer, deposit, redeem, and claim.
+:::warning[Deprecated]
+Piping `fxrp-cr` / `*-cr-deposit` into `bridge instruction` and then `bridge mint-tx` pays an agent's underlying address.
+That collateral-reservation path is deprecated and will be removed at the end of 2026.
+Do not send that payment.
+Send the XRPL payment to the Core Vault, including the transfer, deposit, redeem, or claim. See [Minting](/fassets/minting).
 :::
 
 This is described in more detail in the [Bridge section](/smart-accounts/guides/cli/introduction#bridge) of this guide.
@@ -119,10 +134,11 @@ Each of these commands starts with the `fxrp` keyword.
 
 #### Collateral reservation (legacy)
 
-:::caution[Legacy]
-`fxrp-cr` encodes the deprecated collateral-reservation (CRT) mint path.
-Mint FXRP via [FAssets minting](/fassets/minting) instead.
-This command may still exist in `smart_accounts.py` but is not the recommended user mint path.
+:::warning[Deprecated]
+`fxrp-cr` encodes the collateral-reservation (CRT) mint path.
+That path is deprecated and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address.
+Mint FXRP via [FAssets minting](/fassets/minting).
 :::
 
 ```markup
@@ -210,8 +226,10 @@ Each of these commands starts with the `firelight` keyword.
 
 #### Collateral reservation and deposit (legacy)
 
-:::caution[Legacy]
-`firelight-cr-deposit` encodes the deprecated CRT mint-and-deposit path.
+:::warning[Deprecated]
+`firelight-cr-deposit` encodes the CRT mint-and-deposit path.
+That path is deprecated and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address.
 Mint via [FAssets minting](/fassets/minting), then use `firelight-deposit`.
 For mint-and-deposit in one XRPL payment, use a [memo-field custom instruction](/smart-accounts/memo-field-custom-instruction).
 :::
@@ -347,8 +365,10 @@ Each of these commands starts with the `upshift` keyword.
 
 #### Collateral reservation and deposit (legacy)
 
-:::caution[Legacy]
-`upshift-cr-deposit` encodes the deprecated CRT mint-and-deposit path.
+:::warning[Deprecated]
+`upshift-cr-deposit` encodes the CRT mint-and-deposit path.
+That path is deprecated and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address.
 Mint via [FAssets minting](/fassets/minting), then use `upshift-deposit`.
 For mint-and-deposit in one XRPL payment, use a [memo-field custom instruction](/smart-accounts/memo-field-custom-instruction).
 :::
@@ -478,11 +498,18 @@ The above command produces the following output:
 
 ## Bridge
 
+:::warning[Deprecated]
+Both `instruction` and `mint-tx` pay a retired destination: the operator wallet, or an agent's underlying address.
+Send the XRPL payment to the Core Vault.
+:::
+
 The bridge command makes an XRPL Payment transaction on behalf of the user, with the given input as the transaction memo field.
 There are two positional arguments, `instruction` and `mint-tx`.
 The `instruction` positional argument signals the user's intent by making an XRPL Payment transaction to the operator's XRPL address, with the instruction attached as the memo field.
-The `mint-tx` argument is a **legacy** helper for the CRT mint path (sending XRP to an agent's vault after collateral reservation).
-Prefer [FAssets minting](/fassets/minting) for minting instead.
+The `mint-tx` argument is the deprecated CRT helper that sends XRP to an agent's underlying address.
+That path will be removed at the end of 2026.
+Do not run it.
+Mint with [FAssets minting](/fassets/minting).
 
 ### Instruction
 
@@ -526,14 +553,16 @@ The instruction only works if the user's personal account has sufficient FXRP ba
 
 ### Mint tx (legacy)
 
-:::caution[Legacy]
-`bridge mint-tx` completes the deprecated collateral-reservation mint path.
-Mint FXRP via [FAssets minting](/fassets/minting) (Core Vault payment with memo or tag) instead.
+:::warning[Deprecated]
+`bridge mint-tx` sends XRP to an agent's underlying address after `CollateralReserved`.
+That collateral-reservation path is deprecated and will be removed at the end of 2026.
+Do not run it.
+Mint FXRP via [FAssets minting](/fassets/minting) (Core Vault payment with memo or tag).
 :::
 
 When the `bridge` command is used with the `mint-tx` positional argument, it accepts an XRPL `transactionHash` as input.
 It then observes the `MasterAccountController` contract for a `CollateralReserved` event that belongs to the transaction with the `transactionHash`.
-A payment reference is read from the `CollateralReserved` event, and a mint transaction to the agent vault's address is performed.
+A payment reference is read from the `CollateralReserved` event, and the retired command pays the agent's underlying address.
 
 The transaction must contain a collateral reservation (and deposit) instruction, otherwise the process fails, since no such event is emitted for other instructions.
 

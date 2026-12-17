@@ -32,9 +32,10 @@ Let us suppose that we want to mint `1` lot of FXRP (10 FXRP), and transfer it t
 Minting is done via [FAssets minting](/fassets/minting): send an XRPL `Payment` to the Core Vault with a memo (or destination tag) that credits your personal account.
 The Smart Accounts CLI does **not** encode that payment; follow [Mint FXRP](/fassets/developer-guides/fassets-mint) (or mint-and-action via a [memo-field custom instruction](/smart-accounts/memo-field-custom-instruction)).
 
-:::caution[Legacy]
-Do not use `fxrp-cr` + `bridge mint-tx` as the primary mint path.
-Those encode the deprecated collateral-reservation (CRT) flow and may still exist in `smart_accounts.py`, but they are not the recommended user mint path.
+:::warning[Deprecated]
+Do not use `fxrp-cr` + `bridge mint-tx`.
+That command pays an agent's underlying address.
+The collateral-reservation path is deprecated and will be removed at the end of 2026.
 :::
 
 After minting completes, your personal account holds the FXRP.
@@ -61,8 +62,13 @@ The encode CLI command that does this is:
 
 </details>
 
-Lastly, send the instruction as an XRPL Payment transaction to the operator's XRPL address.
-Pipe the output of the above `encode` command into a `bridge` command.
+:::warning[Deprecated]
+`bridge instruction` sends this transfer to an operator wallet.
+That destination is retired and will be removed at the end of 2026.
+Send the transfer on a Core Vault payment. The memo carries the transfer as a [custom instruction](/smart-accounts/custom-instruction-comparison).
+:::
+
+The retired CLI sends the encoded instruction to the operator wallet by piping `encode` into `bridge`.
 
 ```sh
 ./smart_accounts.py encode fxrp-transfer \

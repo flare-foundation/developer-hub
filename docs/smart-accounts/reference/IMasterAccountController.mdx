@@ -38,7 +38,16 @@ Returns:
 
 ### `executeInstruction`
 
+:::warning[Deprecated]
+`executeInstruction` finalizes a payment-reference instruction sent to an operator XRPL wallet.
+That Flare Smart Accounts path is deprecated and will be removed at the end of 2026.
+Send the XRPL payment to the Core Vault.
+See [Minting](/fassets/minting) and [Custom instructions](/smart-accounts/custom-instruction-comparison).
+:::
+
 Executes an XRPL instruction for a given XRPL address using a [Flare Data Connector](/fdc/overview) payment proof.
+The proof must show a payment to an operator wallet.
+That destination is retired.
 
 ```solidity
 function executeInstruction(
@@ -55,10 +64,13 @@ Parameters:
 
 ### `reserveCollateral`
 
-:::note
-User minting uses [FAssets minting](/fassets/minting) (`executeDirectMinting` on the AssetManager), not this function.
-`reserveCollateral` supports the legacy collateral-reservation (CRT) Smart Accounts instruction path.
-This path is deprecated and will be removed at the end of 2026.
+:::warning[Deprecated]
+`reserveCollateral` is the collateral-reservation (CRT) Smart Accounts mint path.
+That path is deprecated and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address.
+`paymentAddress` from `CollateralReserved` is not a mint destination.
+Mint FXRP with one XRPL payment to the Core Vault.
+See [Minting](/fassets/minting).
 :::
 
 Reserves collateral for a minting operation.
@@ -86,7 +98,15 @@ Returns:
 
 ### `executeDepositAfterMinting`
 
-Executes a vault deposit after minting is complete for a given collateral reservation.
+:::warning[Deprecated]
+This is the second leg of the collateral-reservation (CRT) Smart Accounts mint path.
+That path is deprecated and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address.
+Mint FXRP with one XRPL payment to the Core Vault, then deposit.
+See [Minting](/fassets/minting).
+:::
+
+Executes a vault deposit after the archived collateral-reservation mint.
 
 ```solidity
 function executeDepositAfterMinting(
@@ -117,7 +137,15 @@ function isTransactionIdUsed(
 
 ### `getTransactionIdForCollateralReservation`
 
-Returns the XRPL transaction ID associated with a collateral reservation.
+:::warning[Deprecated]
+This reads the collateral-reservation (CRT) Smart Accounts mint path.
+That path is deprecated and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address.
+Mint FXRP with one XRPL payment to the Core Vault.
+See [Minting](/fassets/minting).
+:::
+
+Returns the XRPL transaction ID associated with an archived collateral reservation.
 
 ```solidity
 function getTransactionIdForCollateralReservation(
@@ -160,7 +188,16 @@ Parameters:
 
 ### `getAgentVaults`
 
-Returns the list of registered FAssets agent vault IDs and their corresponding addresses.
+:::warning[Deprecated]
+This list feeds the collateral-reservation (CRT) Smart Accounts mint path.
+That path is deprecated and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address.
+Mint FXRP with one XRPL payment to the Core Vault.
+See [Minting](/fassets/minting).
+:::
+
+Returns the list of registered FAssets agent vault IDs and their corresponding Flare addresses.
+Those addresses are not mint payment destinations.
 
 ```solidity
 function getAgentVaults()
@@ -200,7 +237,8 @@ Returns:
 ### `getExecutorInfo`
 
 Returns the executor address and fee.
-The executor is the service that calls [`reserveCollateral`](/smart-accounts/reference/IMasterAccountController#reservecollateral) and [`executeDepositAfterMinting`](/smart-accounts/reference/IMasterAccountController#executedepositafterminting) on behalf of users.
+On the deprecated collateral-reservation mint path, an executor called [`reserveCollateral`](/smart-accounts/reference/IMasterAccountController#reservecollateral) and [`executeDepositAfterMinting`](/smart-accounts/reference/IMasterAccountController#executedepositafterminting).
+Current minting is finalized with [`executeDirectMinting`](/fassets/reference/IAssetManager#executedirectminting) after a payment to the Core Vault.
 
 ```solidity
 function getExecutorInfo()
@@ -323,7 +361,15 @@ Parameters:
 
 #### `CollateralReserved`
 
-Emitted when collateral is reserved for minting.
+:::warning[Deprecated]
+Collateral-reservation minting is deprecated and will be removed at the end of 2026.
+Do not send XRP to an agent's underlying address.
+`paymentAddress` from the AssetManager `CollateralReserved` event is not a mint destination.
+Mint FXRP with one XRPL payment to the Core Vault.
+See [Minting](/fassets/minting).
+:::
+
+Emitted by the archived collateral-reservation mint path.
 
 ```solidity
 event CollateralReserved(
