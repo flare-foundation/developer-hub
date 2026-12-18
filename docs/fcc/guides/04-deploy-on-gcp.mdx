@@ -2,7 +2,7 @@
 title: Deploy a TEE on Google Cloud
 slug: deploy-on-gcp
 authors: [fassko]
-description: Run a Flare Compute Extension on a Google Cloud Confidential Space VM, with tee-proxy and a C-chain indexer, using the FCC node suite Terraform.
+description: Run a Flare Compute Extension on a Google Cloud Confidential Space VM, with fcc-proxy reading a C-chain RPC, using the FCC node suite Terraform.
 tags: [intermediate, tee, fcc]
 keywords:
   [
@@ -15,6 +15,7 @@ keywords:
     flare-confidential-compute,
     confidential-space,
     gcp,
+    fcc-proxy,
     tee-proxy,
   ]
 sidebar_position: 5
@@ -22,9 +23,12 @@ unlisted: false
 ---
 
 This guide runs an extension you already deployed with the [`fce`](https://github.com/flare-foundation/fce-tooling) command line tool on a real Trusted Execution Environment.
-The Terraform in [`fcc-node-suite-deployment`](https://github.com/flare-foundation/fcc-node-suite-deployment) creates the virtual machines on a Google Cloud project you control: a Confidential Space **tee-machine**, a public **tee-proxy**, and a C-chain **indexer**.
+The Terraform in [`fcc-node-suite-deployment`](https://github.com/flare-foundation/fcc-node-suite-deployment) creates the virtual machines on a Google Cloud project you control: a Confidential Space **tee-machine** and a public **fcc-proxy**.
+Terraform still names the proxy VM `tee-proxy-<suffix>`, and the published images remain `ghcr.io/flare-foundation/tee-node` and `ghcr.io/flare-foundation/tee-proxy`.
+fcc-proxy reads signing policies and voters from a C-chain JSON-RPC endpoint, so this walkthrough needs no indexer.
+You can still run the bundled Cloud SQL indexer, or point fcc-proxy at an indexer you already have.
 
-The [`fce run`](/fcc/guides/getting-started) command stays on your own machine and attests tee-node's test code hash.
+The [`fce run`](/fcc/guides/getting-started) command stays on your own machine and attests fcc-node's test code hash.
 This stack boots the image `fce add-version` allowed, with `MODE` fixed at `0`, so the machine attests that image on the `GCP_AMD_SEV` platform.
 
 :::tip[Finish the test flow first]
@@ -43,32 +47,30 @@ The scaffold's [production draft](https://github.com/flare-foundation/fce-go-sca
 
 The `terraform apply` command creates one stack in your project.
 The tee-machine has no public IP.
-It pulls work from tee-proxy inside the Virtual Private Cloud (VPC) and signs results with the key it generates at boot.
+It pulls work from fcc-proxy inside the Virtual Private Cloud (VPC) and signs results with the key it generates at boot.
 
 ```mermaid
 graph LR
-    Caller["Callers and data providers"] --> Proxy["tee-proxy<br/>public port 80"]
+    Caller["Callers and data providers"] --> Proxy["fcc-proxy<br/>public port 80"]
     Proxy --> Redis["Redis"]
     Proxy --> GCS["Cloud Storage"]
-    Proxy --> DB["Cloud SQL"]
-    Indexer["tee-indexer"] --> DB
-    Indexer --> Chain["Coston2"]
+    Proxy --> Chain["Coston2 RPC"]
     Machine["tee-machine<br/>Confidential Space"] --> Proxy
 ```
 
-| Piece                       | What it does                                                                                                                                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **tee-machine**             | Runs your image inside Confidential Space. Settings arrive as `tee-env-<KEY>` metadata, which the launcher turns into environment variables at boot.                                                         |
-| **tee-proxy**               | Queues actions and stores results. The process listens on `6662`. The host publishes that as port **80**. Register `http://<static-ip>`.                                                                     |
-| **tee-indexer**             | Indexes the C-chain into its own Cloud SQL database, which tee-proxy reads for signing policies and voters. You can point tee-proxy at [Flare's shared Coston2 indexer](#use-flares-shared-indexer) instead. |
-| **Redis and Cloud Storage** | tee-proxy's queue and result store.                                                                                                                                                                          |
-| **VPC and Cloud NAT**       | Give the private VMs a way out, so tee-machine can pull its image and call the attestation service.                                                                                                          |
+| Piece                       | What it does                                                                                                                                                                                                                                                         |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **tee-machine**             | Runs your image inside Confidential Space. Settings arrive as `tee-env-<KEY>` metadata, which the launcher turns into environment variables at boot.                                                                                                                 |
+| **fcc-proxy**               | Queues actions and stores results. The process listens on `6662`. The host publishes that as port **80**. Register `http://<static-ip>`. It reads signing policies and voters from the C-chain RPC in `chain_rpc_endpoint`.                                          |
+| **tee-indexer**             | Exists only when the environment runs its own indexer. It indexes the C-chain into its own Cloud SQL database, which fcc-proxy can read for signing policies and voters. You can point fcc-proxy at [an indexer you already have](#use-an-external-indexer) instead. |
+| **Redis and Cloud Storage** | fcc-proxy's queue and result store.                                                                                                                                                                                                                                  |
+| **VPC and Cloud NAT**       | Give the private VMs a way out, so tee-machine can pull its image and call the attestation service.                                                                                                                                                                  |
 
 Each directory under `envs/` is one stack.
 `envs/example` is the blank template: copy it to a new directory, such as `envs/coston2-extension`, and fill in `terraform.tfvars` for your extension.
 Leave `envs/example` unchanged so you can copy it again.
 
-The `envs/coston2-sandbox` and `envs/coston-sandbox` directories run extension `0`, the stock tee-node image, on Coston2 and Coston.
+The `envs/coston2-sandbox` and `envs/coston-sandbox` directories run extension `0`, the stock fcc-node image, on Coston2 and Coston.
 The `envs/coston2-shielded-transfers` directory runs a custom extension on Coston2.
 
 ## Prerequisites
@@ -82,7 +84,7 @@ The `envs/coston2-shielded-transfers` directory runs a custom extension on Costo
   Registration and the availability check charge fees, and each step pays gas.
 
 :::danger[Keys and state]
-The `terraform.tfstate` and `terraform.tfvars` files store the tee-proxy private key and the database passwords in plain text.
+The `terraform.tfstate` and `terraform.tfvars` files store the fcc-proxy private key and the database passwords in plain text.
 Keep both out of git.
 For a stack you mean to keep, create a versioned Cloud Storage bucket and point the environment's `terraform.tf` at it before the first apply.
 :::
@@ -157,11 +159,12 @@ gcloud services enable \
   redis.googleapis.com \
   secretmanager.googleapis.com \
   confidentialcomputing.googleapis.com \
-  sqladmin.googleapis.com \
-  servicenetworking.googleapis.com \
   iap.googleapis.com \
   --project=PROJECT_ID
 ```
+
+Enable `sqladmin.googleapis.com` and `servicenetworking.googleapis.com` only when this environment runs the bundled Cloud SQL indexer.
+The RPC path and an external indexer skip those two APIs.
 
 Both VMs run as one service account.
 It needs `roles/confidentialcomputing.workloadUser`, or the launcher exits, plus log and metric writer roles.
@@ -221,7 +224,7 @@ cp terraform.tfvars.example terraform.tfvars
 Leave that value.
 It matches the node in the current scaffold.
 
-Generate a key for tee-proxy alone.
+Generate a key for fcc-proxy alone.
 The script prints an address and a private key, and writes nothing to disk:
 
 ```bash
@@ -297,32 +300,50 @@ machine_path_manager  = "0x..." # FlareTeeManager
 The `deploy_suffix` variable must be non-empty.
 With `coston2-extension`, the VMs are named `tee-machine-coston2-extension` and `tee-proxy-coston2-extension`.
 The example zone is `europe-west1-b` in the `terraform.tfvars` file.
+`chain_rpc_endpoint` is already `https://coston2-api.flare.network/ext/C/rpc`.
+In RPC mode, fcc-proxy reads that endpoint.
 
-### Use Flare's shared indexer
+### Run without an indexer
 
-The copied example runs its own indexer on Cloud SQL.
-tee-proxy can read Flare's shared Coston2 C-chain indexer, the same database the earlier guides put in the proxy `[db]` block:
+The copied example still runs its own indexer on Cloud SQL.
+The `fcc-proxy` v0.0.26 and later, including the v0.1.0 image this guide pins, can read the chain from a C-chain node's JSON-RPC endpoint instead of an indexer database.
+That path sets `[chain] source = "rpc"` and needs no indexer database.
+It drops the indexer VM and Cloud SQL.
+This guide walks that path.
 
-```toml
-[db]
-host = "34.38.42.208"
-port = 3306
-database = "indexer"
-username = "<your-indexer-db-username>"
-password = "<your-indexer-db-password>"
-```
+1. In `main.tf`, comment `tee_indexer_database` and uncomment the `chain_source = "rpc"` block.
+   fcc-proxy reads `chain_rpc_endpoint`.
+2. Comment `module "tee_indexer"` and the three service-networking resources used only for Cloud SQL.
+3. Remove the `tee_indexer_instance_name` output and the `indexer_drop_table_at_start` variable.
+4. If the endpoint needs a key, set `chain_rpc_api_key`.
 
-:::info[Flare Indexer Access]
-To get the shared indexer username and password, contact [support](https://flare.network/resources/technical-support) or [X](https://x.com/FlareDevs) and share what you are building.
-:::
+Terraform writes the RPC URL as `NODE_URL` in fcc-proxy's `0600` env file, and `NODE_API_KEY` only when the endpoint needs a key.
+The URL is not in the proxy config file.
+`fce run` may write `url` under `[chain]`.
+Both forms work.
+Keep any API key in `chain_rpc_api_key`.
 
-Point this environment at that database before `terraform apply`:
+Keep the VPC, Cloud NAT, and router.
+tee-machine has no public IP, so it still reaches the internet through Cloud NAT to pull its image and call the attestation service.
+
+On a fresh start, fcc-proxy gives the TEE its first signing policy and the voters' keys.
+The TEE cannot verify them.
+They are only as trustworthy as the endpoint.
+A public RPC is fine for a test machine.
+In production, use a node the operator runs.
+
+To keep the bundled indexer, leave `main.tf` as copied and enable the Cloud SQL APIs in [Step 3](#step-3-set-up-google-cloud).
+The other source is still `[chain] source = "indexer"` with a `[db]` block.
+
+### Use an external indexer
+
+The copied example still runs its own indexer on Cloud SQL.
+To point fcc-proxy at an indexer you already have:
 
 1. Uncomment the `indexer_db_*` variables in `variables.tf`.
-2. In `main.tf`, comment out `module "tee_indexer"` and the three service-networking resources used only for Cloud SQL, then switch `tee_indexer_database` to the commented object that reads `var.indexer_db_*`.
+2. In `main.tf`, comment `module "tee_indexer"` and the three service-networking resources used only for Cloud SQL, then switch `tee_indexer_database` to the commented object that reads `var.indexer_db_*`.
 3. Remove the `tee_indexer_instance_name` output from `outputs.tf` and the `indexer_drop_table_at_start` variable.
-4. In `terraform.tfvars`, set `indexer_db_host` to `34.38.42.208`, and `indexer_db_user` and `indexer_db_password` to the credentials you were given.
-   Port `3306` and database `indexer` are the defaults.
+4. In `terraform.tfvars`, set `indexer_db_host`, `indexer_db_user`, and `indexer_db_password`.
 
 Keep the VPC, Cloud NAT, and router.
 tee-machine has no public IP, so it still reaches the internet through Cloud NAT to pull its image and call the attestation service.
@@ -334,9 +355,9 @@ terraform init
 terraform apply
 ```
 
-The apply creates the VPC, Cloud NAT, Redis, and the two TEE VMs.
+The apply creates the VPC, Cloud NAT, Redis, Cloud Storage, and the two TEE VMs.
 With the bundled indexer, it also creates Cloud SQL and the indexer VM.
-The shared indexer skips both.
+The RPC path and an external indexer skip both.
 When it finishes:
 
 ```bash
@@ -357,11 +378,12 @@ A healthy `machineData` for this extension should look like this:
 | `initialOwner`    | The deployer address                                                                                                         |
 | `teeInfo.chainId` | `114`                                                                                                                        |
 
-The `initialSigningPolicyHash` and `lastSigningPolicyHash` fields become non-zero once the indexer has read a signing policy from the `Relay` contract.
+The `initialSigningPolicyHash` and `lastSigningPolicyHash` fields become non-zero once the chain source has read a signing policy from the `Relay` contract.
+That source is the C-chain RPC, or an indexer database.
 The `attestation` and `dataSignature` fields are non-empty once the tee-machine has attested.
-Signing-policy fields stay zero until the indexer catches up.
+Signing-policy fields stay zero until the chain source catches up.
 On the proxy VM, the `curl -s localhost:6661/ready` command names the failing check.
-A `c-chain indexer delay` check result means the indexer is behind the chain tip.
+A `c-chain delay` check result means the chain source is behind the chain tip: the indexer, or in RPC mode the RPC.
 
 While debug mode is on, tee-machine logs go to the serial console:
 
@@ -374,7 +396,7 @@ gcloud compute instances get-serial-port-output \
 ```
 
 Look for `Node initialized.`
-tee-proxy logs to systemd.
+fcc-proxy logs to systemd.
 SSH goes through IAP:
 
 ```bash
@@ -396,7 +418,7 @@ From the environment directory:
 ../../scripts/redeploy-proxy.sh
 ```
 
-The script replaces tee-proxy and tee-machine together.
+The script replaces fcc-proxy and tee-machine together.
 tee-machine's `PROXY_URL` is the proxy's internal IP, baked in at boot, and a replaced proxy can come back on a different internal address.
 The public address is reserved and stays.
 Replacing tee-machine generates a new key, so check `/info` again.
@@ -436,12 +458,12 @@ Cloud-init runs on first boot.
 A later `terraform apply` can update metadata on a running VM while the guest keeps the old values.
 Run these from the environment directory.
 
-| Change                                                   | Command                             |
-| -------------------------------------------------------- | ----------------------------------- |
-| tee-proxy config, image, or any `tee-env-*` value        | `../../scripts/redeploy-proxy.sh`   |
-| Indexer host, user, or password                          | `../../scripts/redeploy-proxy.sh`   |
-| Bundled indexer start block, or a one-time database wipe | `../../scripts/redeploy-indexer.sh` |
-| tee-proxy queue backed up                                | `../../scripts/flush-redis.sh`      |
+| Change                                                    | Command                             |
+| --------------------------------------------------------- | ----------------------------------- |
+| fcc-proxy config, image, or any `tee-env-*` value         | `../../scripts/redeploy-proxy.sh`   |
+| Indexer host, user, or password, chain source, or RPC URL | `../../scripts/redeploy-proxy.sh`   |
+| Bundled indexer start block, or a one-time database wipe  | `../../scripts/redeploy-indexer.sh` |
+| fcc-proxy queue backed up                                 | `../../scripts/flush-redis.sh`      |
 
 A new workload image has a new `codeHash`.
 Allow it with `fce add-version`, replace the machine, and register that boot.
@@ -453,18 +475,18 @@ A stopped machine comes back as a new one, with a new key and empty state, and i
 
 ## Troubleshooting
 
-| Symptom                         | What to check                                                                                                                                                                       |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Launcher exits with code 4      | Every `tee-env-*` key is on the image's `tee.launch_policy.allow_env_override` label. The runtime service account has `roles/confidentialcomputing.workloadUser`.                   |
-| Image pull fails                | The `ghcr.io` package is public.                                                                                                                                                    |
-| `codeHash` is `0x194844cf…`     | The production image booted, with `MODE` fixed at `0` in the Dockerfile. A test image is still what the VM pulled.                                                                  |
-| `extensionId` is all zeros      | `extension_id` is set, and tee-machine was replaced after you set it.                                                                                                               |
-| `InvalidGovernanceHash`         | `governance_signers` and `governance_threshold` match `governance` in `deployments/coston2.json`.                                                                                   |
-| `connecting to database`        | With the bundled indexer, wait for Cloud SQL and the indexer VM. With the shared indexer, check `indexer_db_host`, `indexer_db_user`, and `indexer_db_password`.                    |
-| Signing-policy hashes stay zero | `relay` is the live `Relay` from the contract registry. Wait until the indexer has seen a `SigningPolicyInitialized` log.                                                           |
-| `/info` never answers           | tee-proxy logs (`journalctl -u tee-proxy`) and the serial console while debug mode is on. The public URL is port 80. tee-machine reaches tee-proxy on port **6661** inside the VPC. |
-| `/ready` reports indexer delay  | The indexer is behind the chain tip. Wait, then check again. For the bundled indexer, also check `journalctl -u tee-indexer`.                                                       |
-| Queue depth keeps growing       | tee-proxy enqueues a TEE info action while tee-machine is down. After the machine is back, run `../../scripts/flush-redis.sh`.                                                      |
+| Symptom                         | What to check                                                                                                                                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Launcher exits with code 4      | Every `tee-env-*` key is on the image's `tee.launch_policy.allow_env_override` label. The runtime service account has `roles/confidentialcomputing.workloadUser`.                                                                     |
+| Image pull fails                | The `ghcr.io` package is public.                                                                                                                                                                                                      |
+| `codeHash` is `0x194844cf…`     | The production image booted, with `MODE` fixed at `0` in the Dockerfile. A test image is still what the VM pulled.                                                                                                                    |
+| `extensionId` is all zeros      | `extension_id` is set, and tee-machine was replaced after you set it.                                                                                                                                                                 |
+| `InvalidGovernanceHash`         | `governance_signers` and `governance_threshold` match `governance` in `deployments/coston2.json`.                                                                                                                                     |
+| `connecting to database`        | With the bundled indexer, wait for Cloud SQL and the indexer VM. With an external indexer, check `indexer_db_host`, `indexer_db_user`, and `indexer_db_password`. In RPC mode, check that the RPC URL is reachable from the proxy VM. |
+| Signing-policy hashes stay zero | `relay` is the live `Relay` from the contract registry. Wait until the chain source has seen a `SigningPolicyInitialized` log. In RPC mode, check that the RPC URL is reachable from the proxy VM.                                    |
+| `/info` never answers           | fcc-proxy logs (`journalctl -u tee-proxy`) and the serial console while debug mode is on. The public URL is port 80. tee-machine reaches fcc-proxy on port **6661** inside the VPC.                                                   |
+| `/ready` reports chain delay    | The chain source is behind the chain tip. In RPC mode, check that the RPC URL is reachable from the proxy VM. Wait, then check again. For the bundled indexer, also check `journalctl -u tee-indexer`.                                |
+| Queue depth keeps growing       | fcc-proxy enqueues a TEE info action while tee-machine is down. After the machine is back, run `../../scripts/flush-redis.sh`.                                                                                                        |
 
 The repository's [`TESTING.md`](https://github.com/flare-foundation/fcc-node-suite-deployment/blob/main/TESTING.md) covers the internal `/healthy`, `/startup`, and `/ready` checks.
 [`modules/tee-package/README.md`](https://github.com/flare-foundation/fcc-node-suite-deployment/blob/main/modules/tee-package/README.md) describes each variable.

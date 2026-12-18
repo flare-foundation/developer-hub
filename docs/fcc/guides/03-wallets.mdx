@@ -2,7 +2,7 @@
 title: Wallets Extension
 slug: wallets-extension
 authors: [fassko]
-description: Sign EVM transactions inside a TEE with wallet keys that tee-node generates and keeps, authorized by a Flare contract.
+description: Sign EVM transactions inside a TEE with wallet keys that fcc-node generates and keeps, authorized by a Flare contract.
 tags: [intermediate, tee, fcc, go, solidity]
 keywords:
   [
@@ -26,12 +26,12 @@ import SignTransactionGo from "!!raw-loader!/examples/developer-hub-fcc-scaffold
 import InstructionSender from "!!raw-loader!/examples/developer-hub-fcc-scaffold/examples/wallets/contracts/src/InstructionSender.sol";
 
 This guide walks through the [`wallets`](https://github.com/flare-foundation/fce-go-scaffold/tree/main/examples/wallets) example from the FCE Go scaffold.
-The example signs EVM transactions with a **wallet key** that `tee-node` generates inside a TEE and never lets out.
+The example signs EVM transactions with a **wallet key** that `fcc-node` generates inside a TEE and never lets out.
 A Flare contract decides who may use the wallet and numbers each transaction.
 Every TEE that holds the key builds and signs the transaction, and posts it to its proxy, ready to broadcast.
 
 The extension never sees the private key.
-It asks `tee-node` to sign through the sign port, and only after it has checked that the key and the instruction match the wallet.
+It asks `fcc-node` to sign through the sign port, and only after it has checked that the key and the instruction match the wallet.
 
 :::tip[New to FCC extensions?]
 Start with [Build Your First Extension](/fcc/guides/getting-started) for `fce`, the template, and the deploy flow.
@@ -68,7 +68,7 @@ sequenceDiagram
   participant Sender as InstructionSender
   participant Manager as FlareTeeManager
   participant TEE as TEEs holding the key
-  participant Proxy as tee-proxy
+  participant Proxy as fcc-proxy
   participant Target as Target EVM chain
 
   Owner->>Sender: setSigner(walletId, signer)
@@ -85,7 +85,7 @@ sequenceDiagram
 
 An extension's wallets belong to **wallet projects**.
 Each project has an owner, a key type, and a signing algorithm.
-A wallet holds keys, and `tee-node` generates each key inside one TEE of the extension.
+A wallet holds keys, and `fcc-node` generates each key inside one TEE of the extension.
 The extension never sees the keys, nor the instructions that create them.
 It learns a wallet's ID and key ID only from its own payloads.
 
@@ -153,7 +153,7 @@ The handler's refusals appear as `error: <text>` in the result log:
 | `wallet key not on this TEE`              | The TEE doesn't hold that key                                     |
 | `not an EVM signing key`                  | The key has another type or algorithm, such as VRF                |
 | `cosigners differ from the wallet's`      | The instruction's cosigners or threshold don't match the wallet's |
-| `can't read the wallet key`, `can't sign` | `tee-node` failed, or the signature recovers to another address   |
+| `can't read the wallet key`, `can't sign` | `fcc-node` failed, or the signature recovers to another address   |
 
 ## Nonces and Replacement
 
@@ -185,7 +185,7 @@ Until `fce` supports wallets, these are the onchain steps on the `FlareTeeManage
    Optionally call `setCosigners` and `confirmCosigner`.
    Then call `closeWalletInitialization(walletId)`.
 4. Call `setMultisigThreshold(walletId, 1)`, then `addKey(teeId, walletId, claimBack)`, paying its fee.
-   In that TEE, `tee-node` generates the key.
+   In that TEE, `fcc-node` generates the key.
 5. Read the key's existence proof, signed by the TEE, from its proxy, and call `confirmKey(proof, signature)`.
 6. Call `enableWallet(walletId)`: the wallet goes into production, and no more keys can be added.
 7. On the example contract: `setSigner(walletId, signer)`.
