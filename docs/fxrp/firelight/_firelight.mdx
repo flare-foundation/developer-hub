@@ -1,16 +1,43 @@
+import CopyButton from "@site/src/components/CopyButton";
 import DocCardList from "@theme/DocCardList";
 
-[Firelight](https://firelight.finance) is a yield-generating protocol built on top of FXRP.
-It provides [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) compliant vault that allows users to deposit FXRP and earn yield through the [FAssets](/fassets/overview) system.
+[Firelight](https://firelight.finance) is the staking vault that backs [Firelight Coverage](https://docs.firelight.finance/introduction).
+Stakers deposit FXRP and receive `stXRP`, the vault's [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) share token.
+Protocol emissions compound into the FXRP value of each share.
+That capital backs coverage that program operators elect on the vaults they run.
+If a validated claim exhausts the First-Loss Buffer, the vault slashes `stXRP` pro rata.
+FXRP is the FAssets token for XRP on Flare.
+Minting and redeeming it is a separate [FAssets](/fassets/overview) flow.
 
-Firelight vaults operate on a [period-based logic](https://firelight.finance/), where deposits and withdrawals are processed at specific intervals.
-Users receive vault shares representing their proportional ownership of the vault's assets.
+Calling `deposit` or `mint` credits shares in the same transaction.
+Calling `withdraw` or `redeem` burns shares immediately and records the FXRP on the next period (`currentPeriod() + 1`).
+The receiver calls `claimWithdraw(period)` after that recorded period has ended.
+On Flare Mainnet, periods last 30 days, so the wait is the rest of the current period plus one full period (30 to 60 days).
+On Coston2, periods last 4 hours, and the same rule applies.
+Period length and the unstaking window are specified in the Firelight docs on [periods](https://docs.firelight.finance/core-concepts/periods-and-coverage-cycles) and [unstaking](https://docs.firelight.finance/for-stakers/unstaking-and-withdrawals).
 
-## Coston2 Deployment
+[`totalAssets()`](/fxrp/firelight/reference/IFirelightVault#totalassets) is the FXRP that still backs those shares.
+It equals the vault's FXRP balance minus `pendingWithdrawAssets()`, the amount `withdraw` and `redeem` reserve until `claimWithdraw`.
+Share price (`convertToAssets`) and `maxDeposit` both use `totalAssets()`.
 
-The Firelight vault is deployed on the Coston2 test network at: [`0xC90D6847747b85d1fa2E07859869fb9fB72c0361`](https://coston2-explorer.flare.network/address/0xC90D6847747b85d1fa2E07859869fb9fB72c0361).
+## Deployments
 
-Hold FTestXRP in your wallet before running a deposit or mint.
+Flare registers the Firelight vault on [`MasterAccountController`](/smart-accounts/reference/IMasterAccountController).
+Resolve that contract by name from the [Flare Contract Registry](/network/guides/flare-contracts-registry) with `getContractAddressByName("MasterAccountController")` on the network you are using.
+Then call [`getVaults`](/smart-accounts/reference/IMasterAccountController#getvaults).
+The call returns three arrays: vault ids, addresses, and types.
+Type `1` is Firelight.
+Use that address, and read `getVaults` again at runtime.
+
+The current `getVaults` result is one Firelight vault on Coston2 and one on Flare Mainnet.
+Coston2 uses FTestXRP.
+Flare Mainnet uses FXRP.
+Hold FTestXRP in your wallet before running a deposit or mint on Coston2.
+
+| Network       | Id  | Vault                                                                                                                                                                                                            | Asset    |
+| ------------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Coston2       | 1   | [`0xC90D6847747b85d1fa2E07859869fb9fB72c0361`](https://coston2-explorer.flare.network/address/0xC90D6847747b85d1fa2E07859869fb9fB72c0361) <CopyButton textToCopy="0xC90D6847747b85d1fa2E07859869fb9fB72c0361" /> | FTestXRP |
+| Flare Mainnet | 1   | [`0x4C18Ff3C89632c3Dd62E796c0aFA5c07c4c1B2b3`](https://flare-explorer.flare.network/address/0x4C18Ff3C89632c3Dd62E796c0aFA5c07c4c1B2b3) <CopyButton textToCopy="0x4C18Ff3C89632c3Dd62E796c0aFA5c07c4c1B2b3" />   | FXRP     |
 
 ## How Firelight Vaults Work
 
@@ -21,29 +48,33 @@ flowchart TB
   UserFXRP[("User's FXRP")]
   Deposit[deposit]
   Mint[mint]
-  Shares[("Vault shares")]
+  Shares[("stXRP shares")]
   UserFXRP --> Deposit --> Shares
   UserFXRP --> Mint --> Shares
 
   Shares --> Withdraw[withdraw]
   Shares --> Redeem[redeem]
-  Withdraw --> Request["Withdrawal request(current period)"]
+  Withdraw --> Request["Recorded on next period"]
   Redeem --> Request
-  Request --> Wait["Wait for period end"]
+  Request --> Wait["Wait until that period ends"]
   Wait --> Claim[claimWithdraw]
   Claim --> FXRP[("FXRP to user")]
 ```
 
 The flow of operations for a user interacting with a Firelight vault is as follows:
 
-- **Deposit / Mint:** Two ways to get vault shares.
+- **Deposit / Mint:** Two ways to get `stXRP`.
   Call `deposit(assets)` to deposit FXRP and receive the corresponding shares, or `mint(shares)` to specify the shares you want and pay the required FXRP.
+  Both credit shares in the same transaction.
+  A blocklisted receiver, a paused vault, or an active incident makes the call revert, and `maxDeposit` returns 0.
 
-- **Withdraw / Redeem:** Both create a withdrawal request for the current period.
-  Call `withdraw(assets)` to request a given amount of assets, or `redeem(shares)` to burn shares and request the equivalent assets.
-  Shares are burned when you redeem.
+- **Withdraw / Redeem:** Both burn shares immediately and record the FXRP on the next period (`currentPeriod() + 1`).
+  Call `withdraw(assets)` to request a given amount of assets, or `redeem(shares)` to burn a given number of shares.
+  The FXRP stays in the vault until the receiver calls `claimWithdraw`, which succeeds only after that period ends.
 
-- **Claim:** After the period ends, call `claimWithdraw()` to receive your FXRP.
+- **Claim:** Call `claimWithdraw(period)` with the period number stored on the request.
+  The call reverts while `period >= currentPeriod()`.
+  On Flare Mainnet that wait is the rest of the current 30-day period plus one full period.
   Use the [Get Vault Status](/fxrp/firelight/status) and [Claim Withdrawals](/fxrp/firelight/claim) guides to find and claim completed periods.
 
 <DocCardList
@@ -83,6 +114,12 @@ The flow of operations for a user interacting with a Firelight vault is as follo
       label: "Claim Withdrawals",
       href: "/fxrp/firelight/claim",
       docId: "fxrp/firelight/claim",
+    },
+    {
+      type: "link",
+      label: "totalAssets",
+      href: "/fxrp/firelight/reference/IFirelightVault#totalassets",
+      docId: "fxrp/firelight/reference/IFirelightVault",
     },
   ]}
 />

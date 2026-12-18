@@ -1,0 +1,162 @@
+---
+title: Integrate FXRP Vault
+description: Generate working Firelight and Upshift FXRP vault integration code for EVM or XRPL wallets, with live onchain stats.
+keywords:
+  [
+    fassets,
+    fxrp,
+    firelight,
+    upshift,
+    vault,
+    erc-4626,
+    smart-accounts,
+    flare-network,
+  ]
+tags: [intermediate, firelight, upshift, fassets]
+---
+
+import CodeBlock from "@theme/CodeBlock";
+import VaultIntegrator from "@site/src/components/VaultIntegrator";
+import EncodeInstruction from "!!raw-loader!/examples/developer-hub-javascript/vault-integrator/shared/encodeInstruction.ts";
+import PlanTypes from "!!raw-loader!/examples/developer-hub-javascript/vault-integrator/shared/types.ts";
+
+Flare registers FXRP yield vaults on the [`MasterAccountController`](/smart-accounts/reference/IMasterAccountController) smart contract.
+Resolve that contract by name from the [Flare Contract Registry](/network/guides/flare-contracts-registry), then call the [`getVaults`](/smart-accounts/reference/IMasterAccountController#getvaults) function to get the list of registered vaults.
+
+Vault type is identified by the `vaultType` field in the `Vault` struct:
+
+- Type `1` is [Firelight](/fxrp/firelight) ([ERC-4626](https://eips.ethereum.org/EIPS/eip-4626), period-based withdrawals).
+- Type `2` is [Upshift](/fxrp/upshift) (TokenizedVault: instant or delayed redeem).
+
+Use the integrator below to pick a Flare Mainnet vault, wallet path, framework, and contract ABI source.
+The `MasterAccountController` and `FtsoV2` smart contracts are resolved using the [`@flarenetwork/flare-wagmi-periphery-package`](https://www.npmjs.com/package/@flarenetwork/flare-wagmi-periphery-package) periphery package.
+Choose **Minimal inline ABIs** for a self-contained copy without the dependency.
+It reads live stats with viem and emits copy-pasteable helpers that follow a **plan** pattern: `planDeposit` / `planWithdraw` / `planClaim`.
+
+## Interactive Integrator
+
+<VaultIntegrator />
+
+:::warning[No signing on the docs site]
+The Dev Hub does not connect a wallet.
+Run the generated project, for instance in StackBlitz or locally, to send transactions.
+:::
+
+## How the scripts are built
+
+The integrator starts from a finished template and fills in the vault you selected.
+The four controls pick that template:
+
+1. **Vault.** A `vaultType` of `1` uses the Firelight templates.
+   A `vaultType` of `2` uses the Upshift templates.
+   The list itself comes from `getVaults` on Flare Mainnet.
+2. **Wallet.** An EVM wallet gets Flare calls (`kind: "evm"`).
+   An XRPL wallet gets XRPL Payments with a memo (`kind: "xrpl"`) plus `shared/encodeInstruction.ts`.
+3. **Framework.** Node emits `vault.ts` and `main.ts`.
+   React emits `vault.ts` and `VaultWidget.tsx`.
+4. **Contract ABIs.** **Flare periphery package** imports `MasterAccountController` from [`@flarenetwork/flare-wagmi-periphery-package`](https://www.npmjs.com/package/@flarenetwork/flare-wagmi-periphery-package) and resolves it through the [Flare Contract Registry](/network/guides/flare-contracts-registry).
+   **Minimal inline ABIs** keep those ABIs in `shared/abis.ts`.
+   Vault ABIs stay in `shared/abis.ts` either way.
+
+The template already includes `planDeposit`, `planWithdraw`, and `planClaim`.
+Each one reads the chain and returns a `Plan`.
+Your app reads that object, and the wallet sends it.
+
+The `Plan` has two fields:
+
+- The `blockers` field explains why the action cannot run yet.
+- The `steps` field lists the unsigned actions to send, in order.
+
+The `blockers` field can contain the following codes:
+
+| Code                   | What to tell the user                                                 |
+| ---------------------- | --------------------------------------------------------------------- |
+| `INSUFFICIENT_BALANCE` | The wallet or personal account does not hold enough FXRP or shares.   |
+| `DEPOSITS_PAUSED`      | The vault has paused deposits or withdrawals.                         |
+| `ABOVE_MAX_DEPOSIT`    | The amount is over `maxDeposit`, `maxDepositAmount`, or `depositCap`. |
+| `NOT_CLAIMABLE_YET`    | The Firelight period or the Upshift lag has not finished.             |
+
+The file `shared/types.ts` defines the `Plan` type:
+
+<CodeBlock language="typescript" title="shared/types.ts">
+  {PlanTypes}
+</CodeBlock>
+
+## Vault Discovery Process
+
+1. Get the [`MasterAccountController`](/smart-accounts/reference/IMasterAccountController) address from [`FlareContractRegistry`](/network/guides/flare-contracts-registry).
+2. Call [`getVaults`](/smart-accounts/reference/IMasterAccountController#getvaults) function to get the list of registered vaults.
+3. For each vault, read protocol-specific views (Firelight [`totalAssets`](/fxrp/firelight/reference/IFirelightVault#totalassets) / Upshift [`getTotalAssets`](/fxrp/upshift/reference/ITokenizedVault#gettotalassets), share token, lag, or period).
+4. Then read the FXRP price in USD with the [FTSO](/ftso/overview) feed `XRP/USD` via the [`FtsoV2`](/ftso/solidity-reference/FtsoV2Interface) smart contract.
+5. Read the FXRP address from each vault's `asset` function, then read `decimals` on that token — do not hardcode asset or share decimals.
+
+### Registered Vaults (Flare Mainnet)
+
+| Id  | Name                             | Address                                      | Share token             | Withdrawal timing              |
+| --- | -------------------------------- | -------------------------------------------- | ----------------------- | ------------------------------ |
+| 1   | Firelight stXRP                  | `0x4C18Ff3C89632c3Dd62E796c0aFA5c07c4c1B2b3` | The vault token `stXRP` | 30-day period                  |
+| 2   | XRP Yield Vault - Clearstar Labs | `0x373D7d201C8134D4a2f7b5c63560da217e3dEA28` | `earnXRP`               | 1-day [lag](/fxrp/upshift#lag) |
+| 3   | XRP Yield Vault - Monarq         | `0x2439D4bb753A0f3777d4C9011AFacc475ba6B951` | `MXRPY`                 | 7-day [lag](/fxrp/upshift#lag) |
+
+Always re-read [`getVaults`](/smart-accounts/reference/IMasterAccountController#getvaults) at runtime from the chain.
+
+## XRPL wallet
+
+An XRPL wallet acts on the vault through its [Flare Smart Account](/smart-accounts/overview).
+Each step in the plan is one XRPL Payment to the FAssets [direct minting payment address](/fassets/reference/IAssetManager#directmintingpaymentaddress).
+Read that address from the FXRP `AssetManager` with the `directMintingPaymentAddress` function.
+
+The memo is a [memo-field custom instruction](/smart-accounts/memo-field-custom-instruction) (opcode `0xFF`).
+It carries a `PackedUserOperation` with the vault calls the user's personal account makes.
+An executor submits the payment proof to the `AssetManager`.
+The `AssetManager` mints FXRP and calls [`handleMintedFAssets`](/smart-accounts/reference/IMasterAccountController#handlemintedfassets) on `MasterAccountController`.
+`MasterAccountController` forwards the FXRP to the personal account, which then runs the vault calls.
+
+| Bytes | Field                                                                    |
+| ----- | ------------------------------------------------------------------------ |
+| 0     | Opcode `0xFF`                                                            |
+| 1     | The `walletId` byte, usually `0`                                         |
+| 2-9   | The executor fee in FXRP base units, `0` in the samples                  |
+| 10+   | The ABI-encoded `PackedUserOperation`: `sender`, `nonce`, and `callData` |
+
+The `sender` is the personal account, read with [`getPersonalAccount`](/smart-accounts/reference/IMasterAccountController#getpersonalaccount).
+The `nonce` is its next nonce, read with `getNonce`.
+The `callData` is `executeUserOp` with the vault calls.
+
+The XRP on the Payment is the FXRP to mint plus the direct minting fee and the executor fee.
+The samples read both fees from the `AssetManager`.
+A step that mints no FXRP, such as a redemption or a claim, pays the fees only.
+
+XRPL caps a memo at 1024 bytes, so an `approve` and a vault call do not fit in one memo.
+A deposit is two payments when the personal account's allowance is too low.
+The first payment approves the vault and pays the fees only.
+The second payment mints the FXRP and deposits it.
+If the deposit fails, the mint is undone too, and the XRP stays at the [Core Vault](/fassets/core-vault).
+Send the second payment only after the first one has run.
+The `waitForNonce` helper waits until the personal account's nonce has moved past the first step.
+
+Firelight deposits with `deposit`, redeems with `redeem`, and claims with `claimWithdraw`.
+Upshift deposits with `deposit`, requests a redemption with `requestRedeem`, and claims with `claim`.
+
+:::warning[Never set a destination tag]
+A destination tag credits the tag holder.
+The smart account never receives the payment.
+:::
+
+The shares sit on the personal account.
+
+<details>
+  <summary>Encode the memo-field custom instruction</summary>
+  <CodeBlock language="typescript" title="shared/encodeInstruction.ts">
+    {EncodeInstruction}
+  </CodeBlock>
+</details>
+
+:::tip[What's next]
+
+- Learn how [Firelight vaults](/fxrp/firelight) and [Upshift vaults](/fxrp/upshift) work.
+- Deposit FXRP with the [Firelight deposit](/fxrp/firelight/deposit) or [Upshift deposit](/fxrp/upshift/deposit) Hardhat guides.
+- Read the [Smart Accounts overview](/smart-accounts/overview) for how XRPL wallets act on Flare.
+- Compare the [memo-field and hash-based custom instructions](/smart-accounts/custom-instruction-comparison).
+
+:::

@@ -1,3 +1,4 @@
+import CopyButton from "@site/src/components/CopyButton";
 import DocCardList from "@theme/DocCardList";
 
 [Upshift](https://upshift.finance) is a yield-generating protocol that supports FXRP through strategy-driven vaults on Flare.
@@ -6,15 +7,56 @@ It provides [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) style vaults tha
 Upshift vaults support both instant and requested redemptions, depending on available liquidity.
 Users receive vault shares that represent their proportional ownership of the vault's assets, with yield accruing as share value increases over time.
 
-The [Upshift vault](https://app.upshift.finance/pools/14/0x373D7d201C8134D4a2f7b5c63560da217e3dEA28) is part of the XRP finance stack on Flare Network.
-The example scripts in the guides below interact with the Coston2 testnet [vault](https://coston2-explorer.flare.network/address/0x24c1a47cD5e8473b64EAB2a94515a196E10C7C81).
-It inherits the transparency model of the [FAssets](/fassets/overview) system: minting and redemption are proof-backed, and vault interactions are recorded on-chain.
+[`getTotalAssets()`](/fxrp/upshift/reference/ITokenizedVault#gettotalassets) is that value in FXRP.
+It is `externalAssets` — the amount the owner or operator reports for capital deployed outside the vault — plus tokens the vault still holds.
+The `getSharePrice()` function divides `getTotalAssets()` by the LP token supply.
+
+These vaults are part of the XRP finance stack on Flare.
+Addresses are listed in [Deployments](#deployments).
+They inherit the transparency model of the [FAssets](/fassets/overview) system: minting and redemption are proof-backed, and vault interactions are recorded on-chain.
 
 - **Funds are on-chain:** User deposits, vault balances, withdrawal requests, and claims are executed as smart contract state changes on Flare.
   You can verify all vault holdings on [DeBank](https://debank.com/profile/0xEDb7B1e92B8D3621b46843AD024949F10438374B) portfolio tracker.
 - **User ownership is verifiable:** A user's position is represented directly on-chain and can be queried from smart contracts.
 - **Instruction flow is auditable:** XRPL-triggered actions are executed on Flare via [Smart Accounts](/smart-accounts/overview) with [Flare Data Connector](/fdc/overview) backed verification and onchain execution.
   You can verify all smart account activity on the [Flare Systems Explorer](https://flare-systems-explorer.flare.network/smart-accounts).
+
+## Deployments
+
+Flare registers Upshift vaults on [`MasterAccountController`](/smart-accounts/reference/IMasterAccountController).
+Resolve that contract by name from the [Flare Contract Registry](/network/guides/flare-contracts-registry) with `getContractAddressByName("MasterAccountController")` on the network you are using.
+Then call [`getVaults`](/smart-accounts/reference/IMasterAccountController#getvaults).
+The call returns three arrays: vault ids, addresses, and types.
+Type `2` is Upshift.
+Use those addresses, and read `getVaults` again at runtime.
+
+The share token and the lag come from the vault, after you have its address.
+Read `asset()`, `lpTokenAddress()`, and `lagDuration()` on that vault.
+The `lpTokenAddress()` value is the share token.
+The `lagDuration()` value is the [lag](#lag), in seconds.
+The [State Lookup guide](/smart-accounts/guides/typescript-viem/state-lookup-ts) shows the registry lookup and the `getVaults` call.
+
+The current `getVaults` result for Upshift (type `2`) is below.
+The asset on Flare Mainnet is FXRP.
+The asset on Coston2 is FTestXRP.
+
+### Flare Mainnet
+
+| Id  | Name                                                                                                                | Vault                                                                                                                                                                                                          | Share token                                                                                                                                                                 | Lag               |
+| --- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| 2   | [XRP Yield Vault - Clearstar Labs](https://app.upshift.finance/pools/14/0x373D7d201C8134D4a2f7b5c63560da217e3dEA28) | [`0x373D7d201C8134D4a2f7b5c63560da217e3dEA28`](https://flare-explorer.flare.network/address/0x373D7d201C8134D4a2f7b5c63560da217e3dEA28) <CopyButton textToCopy="0x373D7d201C8134D4a2f7b5c63560da217e3dEA28" /> | [`earnXRP`](https://flare-explorer.flare.network/address/0xE533E447fD7720b2F8654da2B1953Efa06b60bfA) <CopyButton textToCopy="0xE533E447fD7720b2F8654da2B1953Efa06b60bfA" /> | 1 day (`86400`)   |
+| 3   | XRP Yield Vault - Monarq                                                                                            | [`0x2439D4bb753A0f3777d4C9011AFacc475ba6B951`](https://flare-explorer.flare.network/address/0x2439D4bb753A0f3777d4C9011AFacc475ba6B951) <CopyButton textToCopy="0x2439D4bb753A0f3777d4C9011AFacc475ba6B951" /> | [`MXRPY`](https://flare-explorer.flare.network/address/0x36f236af59CB279bab884e464Ef1Bc23c7B1a115) <CopyButton textToCopy="0x36f236af59CB279bab884e464Ef1Bc23c7B1a115" />   | 7 days (`604800`) |
+
+### Coston2
+
+| Id  | Name        | Vault                                                                                                                                                                                                            | Share token             | Lag               |
+| --- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ----------------- |
+| 4   | TESTstXRP   | [`0xD91324A6e8884147F6425E9ddd60e11Aea060B5b`](https://coston2-explorer.flare.network/address/0xD91324A6e8884147F6425E9ddd60e11Aea060B5b) <CopyButton textToCopy="0xD91324A6e8884147F6425E9ddd60e11Aea060B5b" /> | TESTstXRP (the vault)   | 5 minutes (`300`) |
+| 2   | TESTearnXRP | [`0x9E63a5D282F2fBb7DcE822B98e363b2719D28319`](https://coston2-explorer.flare.network/address/0x9E63a5D282F2fBb7DcE822B98e363b2719D28319) <CopyButton textToCopy="0x9E63a5D282F2fBb7DcE822B98e363b2719D28319" /> | TESTearnXRP (the vault) | 5 minutes (`300`) |
+| 3   | TESTstXRP   | [`0x4066A1363a04ce3B23eEcB53dEfa65f94A24355E`](https://coston2-explorer.flare.network/address/0x4066A1363a04ce3B23eEcB53dEfa65f94A24355E) <CopyButton textToCopy="0x4066A1363a04ce3B23eEcB53dEfa65f94A24355E" /> | TESTstXRP (the vault)   | 1 day (`86400`)   |
+
+The guides call [`0x24c1a47cD5e8473b64EAB2a94515a196E10C7C81`](https://coston2-explorer.flare.network/address/0x24c1a47cD5e8473b64EAB2a94515a196E10C7C81) on Coston2.
+Smart Account instructions use the vault id from `getVaults`.
 
 ## How Upshift Vaults Work
 
@@ -46,10 +88,65 @@ The flow of operations for a user interacting with an Upshift vault is as follow
   In this case you need to pay the instant redemption fee.
   Use this option when you need liquidity right away.
 
-- **Requested redeem:** Lock the LP tokens with `requestRedeem()` and create a withdrawal request for the current epoch.
-  After the lag duration, call `claim(year, month, day, receiver)` to receive FXRP.
+- **Requested redeem:** Lock the LP tokens with `requestRedeem()` and create a withdrawal request.
+  After the [lag duration](#lag), call `claim(year, month, day, receiver)` to receive FXRP.
   Lower fee than instant redeem.
   Use this option when you can wait.
+
+## Lag
+
+Lag is `lagDuration`: the delay between [`requestRedeem`](/fxrp/upshift/request-redeem) and when [`claim`](/fxrp/upshift/claim) can pay FXRP.
+The value is in seconds.
+Clearstar's 1-day lag is `86400`.
+Monarq's 7-day lag is `604800`.
+Read `lagDuration` on the vault at runtime.
+
+Calling `requestRedeem` transfers the LP tokens to the vault and leaves the FXRP there.
+The contract assigns the withdrawal to a UTC day:
+
+```text
+claim day = UTC date of (block.timestamp + 5 minutes + lagDuration)
+claim opens = 00:00 UTC on that day
+```
+
+The 5 minutes is a timestamp buffer inside the vault.
+That call returns `(claimableEpoch, year, month, day)` for that day.
+The `getWithdrawalEpoch` function returns the same fields for a request made now.
+Pass that year, month, and day to `claim`.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant V as Upshift vault
+
+    U->>V: requestRedeem(shares, receiver)
+    Note over V: LP tokens move to the vault, FXRP stays<br/>claim day = UTC date of (now + 5 min + lagDuration)
+    V-->>U: (claimableEpoch, year, month, day)
+
+    Note over U,V: Lag: wait until claimableEpoch - 5 minutes
+
+    U->>V: claim(year, month, day, receiver) too early
+    V-->>U: revert TooEarly
+
+    U->>V: claim(year, month, day, receiver)
+    Note over V: FXRP priced from getTotalAssets now<br/>minus withdrawalFee
+    V-->>U: FXRP to receiver
+```
+
+A normal caller can `claim` once `block.timestamp` is within 5 minutes of `claimableEpoch`.
+An earlier call reverts with `TooEarly`.
+The vault owner and the operator can claim as soon as the request exists.
+
+The `claimableEpoch` value is midnight UTC at the start of that day, so the wait is shorter than `lagDuration` by the hours already passed in the UTC day.
+On Clearstar, a request at 15:00 UTC is claimable from 23:55 UTC the same day (about 9 hours).
+A request at 00:30 UTC is claimable from 23:55 UTC that night (about 23.5 hours).
+Both are assigned to the next UTC day.
+The 5-minute buffer is why claim starts at 23:55 instead of 00:00.
+
+During the lag, [`getTotalAssets()`](/fxrp/upshift/reference/ITokenizedVault#gettotalassets) stays the same and the share price can still move.
+The `claim` call prices the FXRP from `getTotalAssets()` at claim time and charges `withdrawalFee`.
+[`instantRedeem`](/fxrp/upshift/instant-redeem) pays in the same transaction and charges `instantRedemptionFee()`.
+When `lagDuration` is 0, `requestRedeem` reverts with `VaultNotTimelocked`.
 
 <DocCardList
   items={[
@@ -82,6 +179,12 @@ The flow of operations for a user interacting with an Upshift vault is as follow
       label: "Claim",
       href: "/fxrp/upshift/claim",
       docId: "fxrp/upshift/claim",
+    },
+    {
+      type: "link",
+      label: "getTotalAssets",
+      href: "/fxrp/upshift/reference/ITokenizedVault#gettotalassets",
+      docId: "fxrp/upshift/reference/ITokenizedVault",
     },
   ]}
 />

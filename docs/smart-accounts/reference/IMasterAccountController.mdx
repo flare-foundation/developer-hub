@@ -1,22 +1,38 @@
 ---
 title: IMasterAccountController
-description: Flare Smart Accounts IMasterAccountController interface reference.
+description: Interface reference for the MasterAccountController diamond, including personal accounts, subaccounts, the reader, and bridge routes.
 keywords: [smart-accounts, xrpl, flare-network, solidity]
 sidebar_position: 1
 ---
 
-Interface for the `MasterAccountController` contract, which manages personal accounts and executes XRPL instructions on Flare.
-It uses the [Diamond pattern](https://eips.ethereum.org/EIPS/eip-2535) to compose all functionality into a single deployed contract.
+`MasterAccountController` is the Smart Accounts diamond.
+It creates each XRPL address's [`PersonalAccount`](/smart-accounts/reference/IPersonalAccount), runs XRPL instructions against that account, and keeps the registries those instructions read (vaults, agent vaults, provider wallets, subaccounts, and bridge routes).
+It uses the [Diamond pattern](https://eips.ethereum.org/EIPS/eip-2535): `IMasterAccountController` declares no functions of its own.
+It is the union of the facet interfaces plus `IDiamondCut`, `IDiamondLoupe`, ERC-165, and ERC-173.
+
+Resolve the diamond with `FlareContractRegistry.getContractAddressByName("MasterAccountController")`.
+The address is the same on Flare Mainnet and Coston2, so an XRPL address maps to the same personal account on both.
+Each network still cuts its own facet set.
+[`facetAddress`](#facetaddress) returns the facet that serves a selector, or the zero address when that selector is absent.
+A call to an absent selector reverts with [`FunctionNotFound`](#functionnotfound).
+
+`IComposeTransportFacet` and `IMorphoLoanMarketsFacet` are cut on the loan-chain diamond (Ethereum at launch).
+On the Flare diamond those selectors revert with `FunctionNotFound`.
+See [Loan-chain diamond](#loan-chain-diamond).
 
 Sourced from `IMasterAccountController.sol` and its facets on [GitHub](https://github.com/flare-foundation/flare-smart-accounts/tree/main/contracts/userInterfaces).
 
 ## Personal Accounts
 
+The diamond is the beacon for every personal account.
+[`implementation`](#implementation) returns the current `PersonalAccount` implementation.
+Each account is a beacon proxy deployed through the EIP-2470 singleton factory, so the address is fixed by the XRPL owner string and this diamond address.
+
 ### `getPersonalAccount`
 
 Returns the [`PersonalAccount`](/smart-accounts/reference/IPersonalAccount) contract address for a given XRPL owner.
-A `PersonalAccount` is deployed only once the first instruction has been sent from its owner XRPL address.
-If the account has not yet been deployed, it returns the precomputed deterministic address.
+The account is deployed on the owner's first instruction, or earlier by [`createPersonalAccount`](#createpersonalaccount) or [`createSubaccount`](#createsubaccount).
+Until then, this function returns the precomputed deterministic address.
 
 ```solidity
 function getPersonalAccount(
@@ -33,6 +49,49 @@ Parameters:
 Returns:
 
 - The [`PersonalAccount`](/smart-accounts/reference/IPersonalAccount) contract address, or the computed address if not yet deployed.
+
+### `createPersonalAccount`
+
+Deploys the personal account for an XRPL owner at its deterministic address and registers it, so later [`getPersonalAccount`](#getpersonalaccount) calls return the deployed contract.
+The call is permissionless and idempotent: a second call for the same owner returns the existing account.
+It stays available while the diamond is [paused](#ispaused).
+The caller gains no authority over the account.
+On Flare the account accepts instructions only from its owner's XRPL payments.
+On a remote chain it accepts only an authenticated compose from its Flare twin.
+
+An executor calls this when a later step needs the parent to exist, for example before sweeping a loan subaccount.
+Flare otherwise creates the account lazily on the owner's first instruction.
+
+```solidity
+function createPersonalAccount(
+    string calldata _xrplOwner
+)
+    external
+    returns (address);
+```
+
+Parameters:
+
+- `_xrplOwner`: The XRPL address of the owner.
+  An empty string reverts in initialization.
+
+Returns:
+
+- The [`PersonalAccount`](/smart-accounts/reference/IPersonalAccount) contract address.
+
+Emits [`PersonalAccountCreated`](#personalaccountcreated).
+Reverts with [`InvalidPersonalAccountImplementation`](#invalidpersonalaccountimplementation) when no implementation is registered, and with [`PersonalAccountNotSuccessfullyDeployed`](#personalaccountnotsuccessfullydeployed) when the proxy deployment fails.
+
+### `implementation`
+
+Returns the `PersonalAccount` implementation behind the beacon.
+Every personal-account proxy reads this on each call, so a governance upgrade of the implementation applies to every account.
+
+```solidity
+function implementation()
+    external view
+    returns (address);
+```
 
 ## Instructions
 
@@ -230,7 +289,20 @@ Returns:
 
 - `_vaultIds`: The list of registered vault IDs.
 - `_vaultAddresses`: The list of vault addresses.
-- `_vaultTypes`: The list of vault types (`1` = Firelight, `2` = Upshift).
+- `_vaultTypes`: The [`VaultType`](#vaulttype) of each vault (`1` = Firelight, `2` = Upshift).
+
+### `VaultType`
+
+```solidity
+enum VaultType {
+    None,      // 0 — unset
+    Firelight, // 1
+    Upshift    // 2
+}
+```
+
+The enum encodes as `uint8` in the ABI.
+`None` is rejected by registry writes with `InvalidVaultType`.
 
 ## Executor
 
@@ -271,6 +343,476 @@ Returns the maximum age (in seconds) of an XRPL payment proof for it to be accep
 function getPaymentProofValidityDurationSeconds()
     external view
     returns (uint256);
+```
+
+## XRPL Provider Wallets
+
+Proof-flow `Payment` transactions are sent to an XRPL address in this allowlist.
+The operator that watches the wallet then submits the [FDC payment proof](/fdc/attestation-types/payment) to [`executeInstruction`](#executeinstruction) or [`reserveCollateral`](#reservecollateral).
+Direct-minting payments go to the FAssets Core Vault, which is a different address, read from `AssetManagerFXRP`.
+
+### `getXrplProviderWallets`
+
+Returns the registered XRPL provider wallets.
+
+```solidity
+function getXrplProviderWallets()
+    external view
+    returns (string[] memory);
+```
+
+On Flare Mainnet this selector is cut.
+On the current Coston2 diamond it reverts with [`FunctionNotFound`](#functionnotfound).
+Check [`facetAddress`](#facetaddress) on the network you are integrating.
+
+## Balances
+
+The reader facet aggregates what an integrator otherwise reads from the native balance, WNAT, FXRP, and each registered vault.
+
+### `getBalances`
+
+Returns native balance, wrapped native balance, FXRP balance, and a share balance for every registered vault.
+
+```solidity
+function getBalances(
+    address _account
+)
+    external view
+    returns (AccountBalances memory _balances);
+
+function getBalances(
+    string calldata _xrplOwner
+)
+    external view
+    returns (AccountBalances memory _balances);
+```
+
+Parameters:
+
+- `_account`: Any Flare address.
+  Pass a personal account, a subaccount, or an EOA.
+- `_xrplOwner`: An XRPL address.
+  The reader loads the balances of [`getPersonalAccount`](#getpersonalaccount) for that owner, including the precomputed address of an account that has not been deployed yet.
+
+Returns [`AccountBalances`](#accountbalances).
+WNAT and FXRP addresses come from the Flare Contract Registry on the chain of the call (`WNat`, and `AssetManagerFXRP.fAsset()`).
+
+### `AccountBalances`
+
+```solidity
+struct TokenBalance {
+    address token;
+    uint256 balance;
+}
+
+struct VaultBalance {
+    uint256 vaultId;
+    address vaultAddress;
+    VaultType vaultType;
+    uint256 shares;
+    uint256 assets;
+}
+
+struct AccountBalances {
+    uint256 natBalance;
+    TokenBalance wNat;
+    TokenBalance fXrp;
+    VaultBalance[] vaults;
+}
+```
+
+`natBalance` is the address's FLR balance (C2FLR on Coston2).
+`wNat` is wrapped native.
+`fXrp` is the FXRP balance, in FXRP's 6-decimal unit.
+`vaults` lines up with [`getVaults`](#getvaults).
+For a Firelight vault, `shares` is the vault token balance and `assets` is `convertToAssets(shares)`.
+For an Upshift vault, `shares` is the balance of the vault's LP token and `assets` comes from `previewRedemption(shares)`.
+`assets` stays `0` when `shares` is `0`.
+
+### `isSmartAccount`
+
+Returns whether a Flare address is a deployed personal account, and that account's XRPL owner.
+The result is `(true, owner)` only when the address has code, `xrplOwner()` returns a non-empty string, and the address equals the deterministic personal account for that owner.
+An EOA, an unrelated contract, and a personal account that has not been deployed yet return `(false, "")`.
+The call does not revert in those cases.
+
+```solidity
+function isSmartAccount(
+    address _address
+)
+    external view
+    returns (bool _isSmartAccount, string memory _xrplOwner);
+```
+
+The same fact is available by calling [`xrplOwner`](/smart-accounts/reference/IPersonalAccount#xrplowner) on the address itself.
+That call reverts when the address has no such function.
+See [Checking if a Flare address is a smart account](/smart-accounts/guides/typescript-viem/state-lookup-ts#checking-if-a-flare-address-is-a-smart-account).
+
+### `vaults`
+
+Returns the registered yield vaults as one array of structs.
+Same registry as [`getVaults`](#getvaults).
+
+```solidity
+struct VaultDetails {
+    uint256 vaultId;
+    address vaultAddress;
+    VaultType vaultType;
+}
+
+function vaults()
+    external view
+    returns (VaultDetails[] memory _vaults);
+```
+
+### `agentVaults`
+
+Returns the registered FAssets agent vaults as one array of structs.
+Same registry as [`getAgentVaults`](#getagentvaults).
+
+```solidity
+struct AgentVaultDetails {
+    uint256 agentVaultId;
+    address agentVaultAddress;
+}
+
+function agentVaults()
+    external view
+    returns (AgentVaultDetails[] memory _agentVaults);
+```
+
+## Subaccounts
+
+A subaccount is a second contract for the same XRPL owner, of a fixed type, at its own deterministic address.
+The diamond is the beacon.
+The proxy asks [`implementationForType`](#implementationfortype) for the implementation of its type.
+The parent personal account is created in the same transaction when it does not exist yet, on every chain the diamond is deployed to.
+
+Type `0` is reserved and has no implementation.
+Every other value is an allocation of this deployment.
+A type is usable on a chain only after governance has registered an implementation there.
+
+| Type | Allocation                                                                                                                                                                                      |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Reserved. [`implementationForType`](#implementationfortype) returns the zero address. [`createSubaccount`](#createsubaccount) reverts with [`InvalidSubaccountType`](#invalidsubaccounttype).   |
+| `1`  | Loan pair. `LoanSubaccount` on Flare, `MorphoLoanSubaccountRemote` on the loan chain (Ethereum at launch). The Morpho market is [`getLoanMarket(1)`](#getloanmarket) on the loan-chain diamond. |
+
+A further market or product is a further type.
+Read [`implementationForType`](#implementationfortype) on the chain you are calling.
+
+### `getSubaccount`
+
+Returns the subaccount address for an XRPL owner and type, or the precomputed address when it has not been deployed.
+Type `0` reverts with [`InvalidSubaccountType`](#invalidsubaccounttype).
+
+```solidity
+function getSubaccount(
+    string calldata _xrplOwner,
+    uint256 _subaccountType
+)
+    external view
+    returns (address);
+```
+
+### `createSubaccount`
+
+Deploys that subaccount when it does not exist yet, and deploys the parent personal account along with it.
+The call is permissionless, idempotent, and stays available while the diamond is [paused](#ispaused).
+
+An executor calls it to materialize a subaccount whose predicted address already holds assets, so those assets can be swept.
+A user operation calls it as its first call, before calling a method on the subaccount.
+
+```solidity
+function createSubaccount(
+    string calldata _xrplOwner,
+    uint256 _subaccountType
+)
+    external
+    returns (address);
+```
+
+Parameters:
+
+- `_xrplOwner`: The XRPL address of the owner.
+- `_subaccountType`: The subaccount type.
+  `0` reverts with [`InvalidSubaccountType`](#invalidsubaccounttype).
+
+Returns:
+
+- The subaccount contract address.
+
+Emits [`SubaccountCreated`](#subaccountcreated), and [`PersonalAccountCreated`](#personalaccountcreated) when the parent is deployed in the same call.
+Reverts with [`SubaccountImplementationNotSet`](#subaccountimplementationnotset) when the type has no implementation, and with [`SubaccountNotSuccessfullyDeployed`](#subaccountnotsuccessfullydeployed) when the proxy deployment fails.
+
+### `implementationForType`
+
+Returns the implementation registered for a subaccount type, or the zero address when none is set.
+
+```solidity
+function implementationForType(
+    uint256 _subaccountType
+)
+    external view
+    returns (address);
+```
+
+The subaccount proxy creation code embeds this function's selector.
+Renaming it would move every predicted subaccount address.
+
+## Bridge Routes
+
+On Flare, the diamond stores where a bridging subaccount sends FXRP, and where a personal account sends a cross-chain user operation.
+Governance sets three records: the single [FXRP OFT adapter](/fxrp/oft/fxrp-oft-adapter) on Flare, one pinned peer per remote chain, and the remote chain each bridging subaccount type lives on.
+A caller does not pass a destination.
+A subaccount sends along the route of its type.
+A personal account's cross-chain user operation names a destination endpoint that must already be a registered route.
+
+Every send re-checks the OFT adapter's live peer for that endpoint against the pinned peer.
+A peer change on the adapter after the route was pinned makes the send fail closed.
+
+`getSubaccountTypeRoute` answers whether a type can send right now.
+`getSubaccountTypeRoutePin` answers where the type's positions live, including while sends are suspended.
+
+### `getFxrpOft`
+
+Returns the FXRP OFT adapter every route sends through, or the zero address when none is configured.
+
+```solidity
+function getFxrpOft()
+    external view
+    returns (address);
+```
+
+This selector is cut on Flare Mainnet.
+On the current Coston2 diamond it reverts with [`FunctionNotFound`](#functionnotfound).
+[`getSubaccountTypeRoute`](#getsubaccounttyperoute) is cut on both networks and returns the adapter as its first value.
+
+### `getBridgeRoute`
+
+Returns the pinned peer for a LayerZero endpoint id, or `bytes32(0)` when that endpoint has no route.
+
+```solidity
+function getBridgeRoute(
+    uint32 _destinationEid
+)
+    external view
+    returns (bytes32);
+```
+
+Parameters:
+
+- `_destinationEid`: The LayerZero V2 endpoint id of the remote chain.
+  Read it from [`getBridgeRoutes`](#getbridgeroutes) or [`getSubaccountTypeRoute`](#getsubaccounttyperoute).
+  Flare Mainnet's loan route uses Ethereum endpoint `30101`.
+  Coston2's loan route uses Sepolia endpoint `40161`.
+
+### `getBridgeRoutes`
+
+Returns every registered route.
+The two arrays are index-aligned.
+Order is unspecified: clearing a route swaps the last entry into the cleared slot.
+
+```solidity
+function getBridgeRoutes()
+    external view
+    returns (
+        uint32[] memory _destinationEids,
+        bytes32[] memory _destinationPeers
+    );
+```
+
+### `getSubaccountTypeRoute`
+
+Returns the adapter, endpoint id, and pinned peer a subaccount of this type uses to send and to authenticate a bridge back.
+Any zero member means the type cannot send right now: no adapter, a type that was never pinned, a cleared route, or a suspended type.
+A suspension is reported as a zero endpoint id here.
+The pin itself remains readable from [`getSubaccountTypeRoutePin`](#getsubaccounttyperoutepin).
+
+```solidity
+function getSubaccountTypeRoute(
+    uint256 _subaccountType
+)
+    external view
+    returns (
+        address _fxrpOft,
+        uint32 _destinationEid,
+        bytes32 _destinationPeer
+    );
+```
+
+### `getSubaccountTypeRoutePin`
+
+Returns the type's write-once chain pin and whether forward moves are suspended.
+A zero endpoint id means the type was never pinned.
+A type that does not bridge is left unpinned.
+
+```solidity
+function getSubaccountTypeRoutePin(
+    uint256 _subaccountType
+)
+    external view
+    returns (uint32 _destinationEid, bool _suspended);
+```
+
+## Pause
+
+### `isPaused`
+
+Returns whether the diamond is paused.
+
+```solidity
+function isPaused()
+    external view
+    returns (bool);
+```
+
+A pause-gated call reverts with [`IsPaused`](#error-ispaused) while this is `true`.
+[`createPersonalAccount`](#createpersonalaccount) and [`createSubaccount`](#createsubaccount) stay callable during a pause: the proxy bytecode is public, so a pause would only withhold the registry record.
+
+Pausers call `pause()`, which emits [`Paused`](#paused).
+Unpausers call `unpause()`, which emits [`Unpaused`](#unpaused).
+Adding pausers, removing pausers, and adding unpausers are timelocked.
+Removing an unpauser is immediate, so a compromised unpauser can be dropped inside the timelock window.
+
+## Timelock
+
+Owner configuration (registries, fees, the executor, bridge routes, subaccount implementations, and diamond cuts) is timelocked.
+The owner submits the call, which records the timestamp after which it may run.
+Anyone can then call `executeTimelockedCall` with the same calldata.
+The owner calls `cancelTimelockedCall` to drop a scheduled call.
+The duration cannot be set above 7 days.
+
+### `getTimelockDurationSeconds`
+
+Returns the delay, in seconds, applied to a newly scheduled owner call.
+
+```solidity
+function getTimelockDurationSeconds()
+    external view
+    returns (uint256);
+```
+
+### `getExecuteTimelockedCallTimestamp`
+
+Returns the timestamp after which a specific scheduled call can be executed.
+Reverts with [`TimelockInvalidSelector`](#timelockinvalidselector) when that calldata is not in the schedule (never queued, already executed, or canceled).
+
+```solidity
+function getExecuteTimelockedCallTimestamp(
+    bytes calldata _encodedCall
+)
+    external view
+    returns (uint256 _allowedAfterTimestamp);
+```
+
+## Loan-chain diamond
+
+These views are part of `IMasterAccountController` and are cut on the loan-chain diamond (Ethereum at launch).
+On the Flare `MasterAccountController` they revert with [`FunctionNotFound`](#functionnotfound).
+
+The compose transport is the security root of every action that arrives on the loan chain without a local signature.
+Every compose receiver on that diamond — the remote personal account and each remote subaccount type — authenticates the LayerZero endpoint, the OFT, the origin chain, and the pinned Flare peer against this one record.
+
+Loan markets are write-once per subaccount type.
+A position's market never changes under it, so a new pool is a new type.
+Borrowing stays disabled until fee terms name a recipient.
+
+### `getComposeTransport`
+
+```solidity
+struct Transport {
+    address lzEndpoint;
+    address oft;
+    uint32 originEid;
+    bytes32 originPeer;
+}
+
+function getComposeTransport()
+    external view
+    returns (Transport memory);
+```
+
+All-zero when the transport is not configured.
+`lzEndpoint` is the only allowed `lzCompose` caller.
+`oft` is the only allowed compose sender and the token the loan market accepts as collateral.
+`originEid` is the LayerZero endpoint id of Flare.
+`originPeer` is the pinned Flare OFT adapter.
+The bridge back re-checks the live peer against it on every call.
+
+### `getLoanMarket`
+
+```solidity
+struct MarketParams {
+    address loanToken;
+    address collateralToken;
+    address oracle;
+    address irm;
+    uint256 lltv;
+}
+
+struct Market {
+    address morpho;
+    MarketParams marketParams;
+}
+
+function getLoanMarket(
+    uint256 _subaccountType
+)
+    external view
+    returns (Market memory);
+```
+
+A zero `morpho` means no market is registered for the type.
+`marketParams.collateralToken` is the transport OFT's token.
+The loan token is RLUSD by governance policy at registration.
+
+### `isLoanBorrowingDisabled`
+
+Returns whether new debt increases are disabled for a subaccount type.
+Repayment, collateral deposits, withdrawals, and recovery stay available.
+
+```solidity
+function isLoanBorrowingDisabled(
+    uint256 _subaccountType
+)
+    external view
+    returns (bool);
+```
+
+### `getLoanFeeTerms`
+
+```solidity
+struct FeeTerms {
+    uint64 feeFloor;
+    uint64 feeSpread;
+    address feeRecipient;
+}
+
+function getLoanFeeTerms(
+    uint256 _subaccountType
+)
+    external view
+    returns (FeeTerms memory);
+```
+
+The user's effective annual rate is `max(feeFloor, market interest rate + feeSpread)`, in WAD (`1e18` = 100% per year).
+Each rate is capped at 100%.
+A zero `feeRecipient` means the terms are not configured, and borrowing reverts until they are set.
+Accounts snapshot the terms they accrue under, so a later change applies only to later periods.
+
+## Diamond Loupe
+
+### `facetAddress`
+
+Returns the facet that implements a selector, or the zero address when the selector is not cut on this diamond.
+Use it before calling a function that may be absent on Coston2 or on the loan-chain diamond.
+
+```solidity
+function facetAddress(
+    bytes4 _functionSelector
+)
+    external view
+    returns (address facetAddress_);
 ```
 
 ## Memo Instructions
@@ -635,6 +1177,72 @@ Parameters:
 - `executorFee`: The fee paid to the executor.
 - `executor`: The executor address that delivered the mint.
 
+### Accounts
+
+#### `PersonalAccountCreated`
+
+Emitted when [`createPersonalAccount`](#createpersonalaccount) or [`createSubaccount`](#createsubaccount) deploys a personal account.
+
+```solidity
+event PersonalAccountCreated(
+    address indexed personalAccount,
+    string xrplOwner
+);
+```
+
+Parameters:
+
+- `personalAccount`: The deployed personal account.
+- `xrplOwner`: The XRPL owner.
+
+#### `SubaccountCreated`
+
+Emitted when [`createSubaccount`](#createsubaccount) deploys a subaccount.
+
+```solidity
+event SubaccountCreated(
+    address indexed subaccount,
+    address indexed parentPersonalAccount,
+    uint256 indexed subaccountType
+);
+```
+
+Parameters:
+
+- `subaccount`: The deployed subaccount.
+- `parentPersonalAccount`: The parent personal account.
+- `subaccountType`: The subaccount type.
+
+### Pause state
+
+#### `Paused`
+
+Emitted when a pauser pauses the diamond.
+
+```solidity
+event Paused(
+    address indexed account
+);
+```
+
+Parameters:
+
+- `account`: The pauser that submitted the pause.
+
+#### `Unpaused`
+
+Emitted when an unpauser unpauses the diamond.
+
+```solidity
+event Unpaused(
+    address indexed account
+);
+```
+
+Parameters:
+
+- `account`: The unpauser that submitted the unpause.
+
 ## Errors
 
 ### Memo Instructions
@@ -804,3 +1412,117 @@ Thrown when a value parsed from a payment reference is zero.
 ```solidity
 error ValueZero();
 ```
+
+### Accounts
+
+#### `InvalidPersonalAccountImplementation`
+
+Thrown by [`createPersonalAccount`](#createpersonalaccount) when no personal-account implementation is registered on the beacon.
+
+```solidity
+error InvalidPersonalAccountImplementation();
+```
+
+#### `PersonalAccountNotSuccessfullyDeployed`
+
+Thrown when the personal-account proxy deployment fails.
+
+```solidity
+error PersonalAccountNotSuccessfullyDeployed(
+    address personalAccountAddress
+);
+```
+
+Parameters:
+
+- `personalAccountAddress`: The address the deployment targeted.
+
+#### `InvalidSubaccountType`
+
+Thrown by [`createSubaccount`](#createsubaccount) for type `0`.
+
+```solidity
+error InvalidSubaccountType();
+```
+
+#### `SubaccountImplementationNotSet`
+
+Thrown by [`createSubaccount`](#createsubaccount) when the type has no implementation on this chain.
+
+```solidity
+error SubaccountImplementationNotSet(
+    uint256 subaccountType
+);
+```
+
+Parameters:
+
+- `subaccountType`: The type that has no implementation.
+
+#### `SubaccountNotSuccessfullyDeployed`
+
+Thrown when the subaccount proxy deployment fails.
+
+```solidity
+error SubaccountNotSuccessfullyDeployed(
+    address subaccountAddress
+);
+```
+
+Parameters:
+
+- `subaccountAddress`: The address the deployment targeted.
+
+### Pause
+
+#### `IsPaused` \{#error-ispaused}
+
+Thrown by a pause-gated call while [`isPaused`](#ispaused) is `true`.
+
+```solidity
+error IsPaused();
+```
+
+### Timelock
+
+#### `TimelockInvalidSelector`
+
+Thrown by [`getExecuteTimelockedCallTimestamp`](#getexecutetimelockedcalltimestamp), `executeTimelockedCall`, and `cancelTimelockedCall` when the calldata is not in the schedule.
+
+```solidity
+error TimelockInvalidSelector();
+```
+
+#### `TimelockNotAllowedYet`
+
+Thrown by `executeTimelockedCall` before the scheduled timestamp.
+
+```solidity
+error TimelockNotAllowedYet();
+```
+
+#### `TimelockDurationTooLong`
+
+Thrown when a new timelock duration is above 7 days.
+
+```solidity
+error TimelockDurationTooLong();
+```
+
+### Diamond
+
+#### `FunctionNotFound`
+
+Thrown by the diamond fallback when no facet is registered for the selector.
+On the Flare diamond, the [loan-chain views](#loan-chain-diamond) revert with this error.
+On the current Coston2 diamond, [`getFxrpOft`](#getfxrpoft) and [`getXrplProviderWallets`](#getxrplproviderwallets) do too.
+
+```solidity
+error FunctionNotFound(
+    bytes4 _functionSelector
+);
+```
+
+Parameters:
+
+- `_functionSelector`: The selector that has no facet.

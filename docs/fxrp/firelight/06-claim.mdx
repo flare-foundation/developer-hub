@@ -11,26 +11,29 @@ import CodeBlock from "@theme/CodeBlock";
 import FirelightClaim from "!!raw-loader!/examples/developer-hub-javascript/firelight-claim.ts";
 
 This guide demonstrates how to claim pending withdrawals from a Firelight vault.
-The Firelight vault implements the [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) standard and uses a [period-based logic](https://firelight.finance/) for withdrawals.
-
-Claiming is the final step in the withdrawal process.
-After you have created a withdrawal request using [`withdraw`](/fxrp/firelight/withdraw) or [`redeem`](/fxrp/firelight/redeem), you must wait for the period to end and then claim your assets.
+The Firelight vault implements the [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) standard.
+[`withdraw`](/fxrp/firelight/withdraw) and [`redeem`](/fxrp/firelight/redeem) record the FXRP on the next period (`currentPeriod() + 1`).
+Claiming is the transfer of that FXRP after the recorded period has ended.
 
 ## Prerequisites
 
 - [Flare Hardhat Starter Kit](/network/guides/hardhat-foundry-starter-kit)
 - [Flare Network Periphery Contracts](https://www.npmjs.com/package/@flarenetwork/flare-periphery-contracts)
 - Understanding of [FAssets](/fassets/overview).
-- A pending withdrawal request from a previous [period](https://firelight.finance/).
+- A withdrawal recorded on a period that has already ended.
+  `withdraw` and `redeem` store that period as `currentPeriod() + 1` at request time.
+  See [unstaking](https://docs.firelight.finance/for-stakers/unstaking-and-withdrawals).
 
 ## Understanding the Claim Process
 
-The Firelight vault uses a period-based withdrawal system with three steps:
+The Firelight vault pays withdrawals in three steps:
 
-1. **Withdrawal Request:** When you call [`withdraw`](/fxrp/firelight/withdraw) or [`redeem`](/fxrp/firelight/redeem), it creates a withdrawal request associated with the current period.
-   Your shares are burned at this point.
-2. **Period End:** The withdrawal is processed after the current period ends.
-3. **Claim Withdrawal:** Once the period has ended, you must call the `claimWithdraw` function to transfer the assets to your wallet.
+1. **Withdrawal Request:** [`withdraw`](/fxrp/firelight/withdraw) or [`redeem`](/fxrp/firelight/redeem) burns your shares and stores the FXRP on period `currentPeriod() + 1`.
+2. **Recorded period ends:** `claimWithdraw` reverts while `period >= currentPeriod()`.
+   On Flare Mainnet that wait is the rest of the current 30-day period plus one full period.
+   On Coston2 each period is 4 hours.
+3. **Claim Withdrawal:** Call `claimWithdraw(period)` with the stored period number.
+   The vault transfers the FXRP to the caller.
 
 ## Firelight Vault Claim Script
 
@@ -94,7 +97,8 @@ Claim tx (period 4): 0x3f1bd8c766852d3b835bcde79f6d8e20afeeb227d737e0ed28d057dc0
 ## Summary
 
 In this guide, you learned how to claim pending withdrawals from a Firelight vault.
-Remember that claims can only be made after the withdrawal period has ended, and the script can automatically detect and claim all pending withdrawals across multiple periods.
+`claimWithdraw` pays a period only after that period has ended.
+The script scans completed periods and claims each one that still has a balance for the caller.
 
 :::tip[What's next]
 

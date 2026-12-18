@@ -146,33 +146,45 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: "category",
-          label: "Firelight Vaults",
+          label: "FXRP vaults",
           link: {
             type: "doc",
-            id: "fxrp/firelight/index",
+            id: "fxrp/vaults/integrate",
           },
           items: [
-            "fxrp/firelight/status",
-            "fxrp/firelight/deposit",
-            "fxrp/firelight/mint",
-            "fxrp/firelight/withdraw",
-            "fxrp/firelight/redeem",
-            "fxrp/firelight/claim",
-          ],
-        },
-        {
-          type: "category",
-          label: "Upshift Vaults",
-          link: {
-            type: "doc",
-            id: "fxrp/upshift/index",
-          },
-          items: [
-            "fxrp/upshift/status",
-            "fxrp/upshift/deposit",
-            "fxrp/upshift/instant-redeem",
-            "fxrp/upshift/request-redeem",
-            "fxrp/upshift/claim",
+            {
+              type: "category",
+              label: "Firelight",
+              link: {
+                type: "doc",
+                id: "fxrp/firelight/index",
+              },
+              items: [
+                "fxrp/firelight/status",
+                "fxrp/firelight/deposit",
+                "fxrp/firelight/mint",
+                "fxrp/firelight/withdraw",
+                "fxrp/firelight/redeem",
+                "fxrp/firelight/claim",
+                "fxrp/firelight/reference/IFirelightVault",
+              ],
+            },
+            {
+              type: "category",
+              label: "Upshift",
+              link: {
+                type: "doc",
+                id: "fxrp/upshift/index",
+              },
+              items: [
+                "fxrp/upshift/status",
+                "fxrp/upshift/deposit",
+                "fxrp/upshift/instant-redeem",
+                "fxrp/upshift/request-redeem",
+                "fxrp/upshift/claim",
+                "fxrp/upshift/reference/ITokenizedVault",
+              ],
+            },
           ],
         },
       ],

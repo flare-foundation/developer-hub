@@ -2,7 +2,8 @@
  * FirelightVault Claim Script
  *
  * This script claims pending withdrawals from the FirelightVault.
- * Withdrawals must be requested first using withdraw/redeem, then claimed after the period ends.
+ * withdraw and redeem store the request at currentPeriod() + 1.
+ * claimWithdraw reverts while period >= currentPeriod().
  *
  * Usage:
  *   yarn hardhat run scripts/firelight/claim.ts --network coston2

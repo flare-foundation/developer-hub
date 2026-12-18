@@ -1,0 +1,103 @@
+---
+title: Upshift getTotalAssets
+sidebar_label: getTotalAssets
+description: How Upshift getTotalAssets reports vault value in FXRP, including assets deployed outside the vault.
+keywords: [fassets, flare-network, fxrp, upshift, vault, gettotalassets]
+sidebar_position: 6
+---
+
+`getTotalAssets()` is the Upshift view for the value the vault manages, denominated in its reference asset.
+On the FXRP vaults that value is FXRP.
+Integrators use it for TVL, share price, and the deposit cap.
+
+The function is on `TokenizedVault`.
+Shares are a separate LP token from [`lpTokenAddress()`](/fxrp/upshift/deposit) (`earnXRP`, `MXRPY`).
+Amounts use the reference asset's decimals.
+FXRP uses **6 decimals**.
+
+Resolve the vault at runtime from [`MasterAccountController.getVaults()`](/smart-accounts/reference/IMasterAccountController#getvaults).
+Vault type `2` is Upshift.
+The [Integrate FXRP Vault](/fxrp/vaults/integrate) page reads this value for the live stats strip.
+
+## `getTotalAssets`
+
+Returns the vault's managed value in reference-asset units.
+
+```solidity
+function getTotalAssets() external view returns (uint256);
+```
+
+`TokenizedVault` asks the assets whitelist to price that value:
+
+```solidity
+function _getTotalAssets() internal view returns (uint256) {
+    return IEnableOnlyAssetsWhitelist(assetsWhitelistAddress)
+        .getTotalAssetsValuation(externalAssets);
+}
+```
+
+The whitelist sums three amounts, all in the reference asset:
+
+```text
+getTotalAssets()
+  = externalAssets
+  + referenceAsset.balanceOf(vault)
+  + Σ oracleValue(whitelistedToken.balanceOf(vault))
+```
+
+`externalAssets` is the value of capital deployed outside the vault (strategy positions and subaccounts).
+The owner or operator posts it.
+The reference-asset balance is idle FXRP still in the vault.
+Each other token the whitelist has enabled is converted with that token's oracle (`AggregatorV3`) on every read.
+
+On the registered Flare Mainnet FXRP vaults this sum is `externalAssets` plus the vault's FXRP balance, because those whitelists have no extra tokens enabled.
+The extra-token term applies as soon as the whitelist enables one.
+
+| Call                     | Who calls it                  | `getTotalAssets()`                                                                               |
+| ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| `deposit`                | Depositor                     | Increases by the reference-asset value of the deposit                                            |
+| `instantRedeem`          | Share holder                  | Decreases by the FXRP transferred to the receiver                                                |
+| `requestRedeem`          | Share holder                  | Unchanged. LP tokens move to the vault; FXRP stays                                               |
+| `claim`                  | Receiver, after `lagDuration` | Decreases by the FXRP transferred. The payout is priced with `getTotalAssets()` at claim time    |
+| `depositToSubaccount`    | Owner or operator             | Unchanged when the reference-asset value added to `externalAssets` matches the tokens that leave |
+| `withdrawFromSubaccount` | Owner or operator             | The reverse of `depositToSubaccount`                                                             |
+| `updateTotalAssets`      | Owner or operator             | Follows the new `externalAssets` figure                                                          |
+| `collectFees`            | Any caller                    | Decreases by the FXRP paid to fee collectors                                                     |
+
+`updateTotalAssets` reverts when the posted change is larger than `maxChangePercent` scaled by the time since `assetsUpdatedOn`.
+That cap is what lets the operator recognize yield or loss on capital that is no longer in the vault.
+
+A redemption fee that stays in the vault remains inside `getTotalAssets()` until `collectFees` transfers it.
+`requestRedeem` escrows LP tokens and leaves the FXRP in place, so the share price can still move during [`lagDuration`](/fxrp/upshift#lag).
+`claim` then burns those shares and transfers FXRP at the price `getTotalAssets()` has at claim time.
+
+`deposit` checks `depositAmount + getTotalAssets()` against [`depositCap()`](/fxrp/vaults/integrate).
+A single deposit is also capped by `maxDepositAmount()`.
+
+## `getSharePrice`
+
+The reference-asset value of one whole LP token, rounding down.
+
+```solidity
+function getSharePrice() external view returns (uint256);
+```
+
+The vault prices `10 ** lpToken.decimals()` shares as `getTotalAssets() * shares / lpToken.totalSupply()`, rounding down.
+FXRP LP tokens use 6 decimals, so `getSharePrice()` is FXRP per LP token in 6-decimal units.
+`previewDeposit` and `previewRedemption` use the same total.
+
+## `externalAssets`
+
+The reference-asset value of capital deployed outside the vault.
+
+```solidity
+function externalAssets() external view returns (uint256);
+```
+
+The owner or operator sets it with `updateTotalAssets`.
+`depositToSubaccount` increases it by the reference-asset value of tokens the operator moves out.
+`withdrawFromSubaccount` decreases it when those tokens come back.
+
+Sourced from the verified `TokenizedVault` and `EnableOnlyAssetsWhitelist` on Flare.
+See the [Clearstar vault](https://flare-explorer.flare.network/address/0x373D7d201C8134D4a2f7b5c63560da217e3dEA28) source.
+The Monarq vault uses the same `getTotalAssets()` accounting.

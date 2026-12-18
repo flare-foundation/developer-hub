@@ -2,7 +2,8 @@
  * FirelightVault Withdraw Script
  *
  * This script creates a withdrawal request from the FirelightVault (ERC-4626).
- * Withdrawals are delayed and must be claimed after the period ends.
+ * Shares burn immediately. The FXRP is recorded on period currentPeriod() + 1
+ * and must be claimed with claimWithdraw after that period ends.
  */
 
 import { ethers } from "hardhat";

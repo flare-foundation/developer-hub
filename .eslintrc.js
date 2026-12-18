@@ -45,5 +45,10 @@ module.exports = {
       env: { node: true },
       rules: { "@typescript-eslint/no-var-requires": "off" },
     },
+    {
+      // Sample apps are copied into StackBlitz. They are not Docusaurus pages.
+      files: ["examples/**/*.{js,jsx,ts,tsx}"],
+      rules: { "@docusaurus/prefer-docusaurus-heading": "off" },
+    },
   ],
 };
