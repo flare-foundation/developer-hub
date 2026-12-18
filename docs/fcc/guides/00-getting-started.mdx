@@ -35,7 +35,7 @@ You deploy it to **Coston2** with [`fce`](https://github.com/flare-foundation/fc
 For background on FCC and Flare Compute Extensions (FCE), see the [FCC overview](/fcc/overview).
 
 :::info[What you will build]
-A Go program that runs inside a Trusted Execution Environment (TEE) image, next to `tee-node`, plus the Solidity contract that sends it instructions.
+A Go program that runs inside a Trusted Execution Environment (TEE) image, next to `fcc-node`, plus the Solidity contract that sends it instructions.
 The template has one operation on each channel: an **instruction** that a caller sends through your contract onchain, and a **direct action** that a client posts straight to the TEE's proxy.
 :::
 
@@ -48,8 +48,8 @@ The scaffold and `fce` are still evolving.
 ## How an Extension Works
 
 An extension never talks to the chain directly.
-It runs in one image with `tee-node`, which holds the TEE's key, talks to the outside world, and signs every result.
-`tee-node` pulls work from **`tee-proxy`**, a public server that queues actions and stores results.
+It runs in one image with `fcc-node`, which holds the TEE's key, talks to the outside world, and signs every result.
+`fcc-node` pulls work from **`fcc-proxy`**, a public server that queues actions and stores results.
 
 Work reaches the extension in one of two ways:
 
@@ -59,8 +59,8 @@ sequenceDiagram
   participant Sender as InstructionSender
   participant Manager as FlareTeeManager
   participant DP as Data providers
-  participant Proxy as tee-proxy
-  participant Node as tee-node
+  participant Proxy as fcc-proxy
+  participant Node as fcc-node
   participant Ext as Your extension
 
   alt Instruction
@@ -82,7 +82,7 @@ Instructions only reach the TEE after data providers sign them with more than 50
 See [Data providers and cosigners](/fcc/data-providers) and [TEE public and private keys](/fcc/tee-keys).
 
 You write two things: the handlers in Go, and the entrypoint contract in Solidity.
-The scaffold's library handles the HTTP wiring to `tee-node`, strict payload decoding, and calls to the TEE key.
+The scaffold's library handles the HTTP wiring to `fcc-node`, strict payload decoding, and calls to the TEE key.
 The shared `ExtensionBase` contract handles sending, fees, and checking TEE signatures.
 
 ## Prerequisites
@@ -125,7 +125,7 @@ git clone https://github.com/<your-account>/fce-go-scaffold.git
 cd fce-go-scaffold
 ```
 
-The samples in this guide use the fcc-node module name for the node.
+The published images are `ghcr.io/flare-foundation/tee-node` and `ghcr.io/flare-foundation/tee-proxy`.
 
 Your fork changes only `template/` (and `examples/`, if you build on one).
 Leave the shared parts alone: `pkg/`, `sol/`, `conformance/`, `internal/`, `launcher/`, `docs/`, `fce-version`, the `Makefile`, and the lint and agent files.
@@ -153,7 +153,7 @@ This guide uses `coston2-deployer` as the account name.
 | `template/internal/app/`         | Your code: op constants, handlers, state, and their tests        |
 | `template/conformance/`          | Golden fixtures for your ops, generated from the Go tests        |
 | `template/contracts/`            | The entrypoint contract, its deploy scripts, and its forge tests |
-| `template/Dockerfile`            | The reproducible TEE image: launcher, `tee-node`, and extension  |
+| `template/Dockerfile`            | The reproducible TEE image: launcher, `fcc-node`, and extension  |
 
 The template's operations:
 
@@ -164,7 +164,7 @@ The template's operations:
 
 ### Entrypoint Go Code
 
-`main.go` reads the environment that the launcher passes in, registers the handlers, and serves `tee-node` until it is stopped.
+`main.go` reads the environment that the launcher passes in, registers the handlers, and serves `fcc-node` until it is stopped.
 Read your own environment variables where the `TODO` is.
 
 <details>
@@ -190,7 +190,7 @@ Registration panics on a mistake: a pair registered twice, an operation type tha
 
 ### Instruction Operation Handler
 
-`tee-node` does not pass the caller's address to the extension.
+`fcc-node` does not pass the caller's address to the extension.
 If you need it, your contract has to encode `msg.sender` into the payload, which is what the template does.
 
 <details>
@@ -208,7 +208,7 @@ A handler returns one of three things:
 | Data             | `status 1` at once                                                       |
 | Data and a `Run` | `status 2` (pending) at once, then the `Run` continues in the background |
 
-A handler has 1.5 seconds to answer; `tee-node` waits 2 seconds in total.
+A handler has 1.5 seconds to answer; `fcc-node` waits 2 seconds in total.
 Anything slower needs the long-running mode, which the [External API guide](/fcc/guides/external-api-extension) shows.
 
 Wrap any error that could carry a secret in `extension.PublicError("...", err)`.
@@ -284,7 +284,7 @@ fce conformance ./template
 ```
 
 `fce conformance` builds the binary as the image does and starts it against a fake sign port.
-It then sends each fixture in `template/conformance/` the way `tee-node` would, and runs the checks every extension must pass.
+It then sends each fixture in `template/conformance/` the way `fcc-node` would, and runs the checks every extension must pass.
 `make test` also runs the contract's forge tests.
 The forge tests read the same `my-command.json` fixture, so the contract and the handler cannot drift apart.
 
@@ -318,7 +318,7 @@ See [Owner allowlists](/fcc/owner-allowlists).
 
 ## Step 6: Allow a Test Version and Set Governance
 
-A test machine runs `tee-node` in test mode, so the extension must allow `tee-node`'s fixed test code hash.
+A test machine runs `fcc-node` in test mode, so the extension must allow `fcc-node`'s fixed test code hash.
 It also needs governance: the signers that govern its machines.
 For a test, use your deployer address as the only signer:
 
@@ -346,7 +346,7 @@ fce run -chain coston2 -account coston2-deployer ./template
 
 `fce run` takes a machine from nothing to production:
 
-1. Checks the chain, builds the image with `make image`, and starts `tee-node`, `tee-proxy`, and Redis with Docker Compose.
+1. Checks the chain, builds the image with `make image`, and starts `fcc-node`, `fcc-proxy`, and Redis with Docker Compose.
 2. Opens a Cloudflare quick tunnel so data providers and the availability check can reach the proxy.
    Use `-url` to provide your own public URL instead.
 3. Registers the machine, which attests to a challenge from the chain, and waits for the attestation result.
@@ -358,9 +358,9 @@ fce run -chain coston2 -account coston2-deployer ./template
    ```
 
 Registration and the availability check charge fees, and each step pays gas.
-Each start of `tee-node` generates a new key, so each run registers a new machine.
+Each start of `fcc-node` generates a new key, so each run registers a new machine.
 
-By default, `tee-proxy` reads signing policies and voters through Coston2's public RPC.
+By default, `fcc-proxy` reads signing policies and voters through Coston2's public RPC.
 That is fine for a test machine, but the proxy then trusts the RPC's answers.
 To read them from a Flare C-chain indexer database instead, pass `-indexer-db` with a TOML file containing `host`, `port`, `database`, `username`, and `password`.
 
@@ -436,7 +436,7 @@ The scaffold's [extension guide](https://github.com/flare-foundation/fce-go-scaf
 The [rules](https://github.com/flare-foundation/fce-go-scaffold/blob/main/docs/rules.md) list every requirement an extension must meet, with what enforces it.
 
 :::tip[Other languages]
-The scaffold's library is Go, but the wire protocol between `tee-node` and the extension is language-agnostic.
+The scaffold's library is Go, but the wire protocol between `fcc-node` and the extension is language-agnostic.
 The [extension contract](https://github.com/flare-foundation/fce-go-scaffold/blob/main/docs/extension-contract.md) defines it, and `fce conformance [flags] -- command [args...]` checks any binary against it.
 :::
 
@@ -454,15 +454,15 @@ Commit your changes first so that anyone can rebuild the same hash from your for
 List every platform you will use now: you cannot add a platform to a hash later, so adding one means bumping the version label.
 
 `fce` registers test machines.
-[Deploy a TEE on Google Cloud](/fcc/guides/deploy-on-gcp) starts the same image on a Confidential Space VM, with tee-proxy and a C-chain indexer, and registers that machine on `FlareTeeManager`.
+[Deploy a TEE on Google Cloud](/fcc/guides/deploy-on-gcp) starts the same image on a Confidential Space VM with fcc-proxy, and registers that machine on `FlareTeeManager`.
 
 :::tip[What's Next]
 
 Try continue building with Flare Confidential Compute follow these guides:
 
-- [Deploy a TEE on Google Cloud](/fcc/guides/deploy-on-gcp): run the allowed image on a Confidential Space VM with tee-proxy and a C-chain indexer.
+- [Deploy a TEE on Google Cloud](/fcc/guides/deploy-on-gcp): run the allowed image on a Confidential Space VM with fcc-proxy.
 - [External API Extension](/fcc/guides/external-api-extension): call web APIs over TLS, return partial results past the 2-second limit, and verify a TEE-signed price onchain.
 - [Direct Actions Extension](/fcc/guides/direct-actions-extension): provision secrets encrypted to the TEE, protect against replays, run a sealed-bid auction, and report state that a contract verifies.
-- [Wallets Extension](/fcc/guides/wallets-extension): sign EVM transactions with wallet keys that `tee-node` generates and keeps inside the TEE.
+- [Wallets Extension](/fcc/guides/wallets-extension): sign EVM transactions with wallet keys that `fcc-node` generates and keeps inside the TEE.
 - [FCC Troubleshooting](/fcc/troubleshooting): common `fce` and machine issues.
   :::

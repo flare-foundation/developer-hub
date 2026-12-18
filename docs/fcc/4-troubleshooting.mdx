@@ -11,6 +11,7 @@ keywords:
     coston2,
     extension,
     fce,
+    fcc-proxy,
     tee-proxy,
     flare-network,
   ]
@@ -38,7 +39,7 @@ It also warns while the test hash is allowed.
 | `fce add-version` complains about uncommitted changes                    | Others must be able to rebuild the image from your fork. Commit first. This is a recommendation, so the i-know-what-im-doing mode also turns it into a warning.                                                                                                     |
 | `fce run` refuses to start because of a previous run                     | The previous machine was not paused onchain. Run `fce stop` with the same chain, account, and directory, then start again.                                                                                                                                          |
 | `fce run` reports that another machine of the extension is in production | Sends can be routed to that machine, and if it no longer runs, it never answers. Pause it: run `fce stop` if `fce run` started it, or have its owner call `MachineManager.pause`.                                                                                   |
-| `fce run` refuses your `-rpc` URL                                        | `tee-proxy` reads the chain through the same RPC from inside its container, so the URL cannot be on loopback. Use a reachable host, or pass `-indexer-db`.                                                                                                          |
+| `fce run` refuses your `-rpc` URL                                        | `fcc-proxy` reads the chain through the same RPC from inside its container, so the URL cannot be on loopback. Use a reachable host, or pass `-indexer-db`.                                                                                                          |
 
 ## Machine Never Reaches Production
 
@@ -75,7 +76,7 @@ If it stops partway, check the following.
   Status 255 means the data providers declined the instruction.
   The result log starts with `declined:`, and the result has no TEE signature.
   The machine's own attestation can still have succeeded.
-  On Coston2 this is what an availability check looks like when `tee-node` or `tee-proxy` is older than the pair the data providers accept.
+  On Coston2 this is what an availability check looks like when `fcc-node` or `fcc-proxy` is older than the pair the data providers accept.
   The accepted pair is `fcc-node` v0.1.0 and `fcc-proxy` v0.1.0.
   The Go modules are [`github.com/flare-foundation/fcc-node`](https://github.com/flare-foundation/fcc-node) and [`github.com/flare-foundation/fcc-proxy`](https://github.com/flare-foundation/fcc-proxy).
   The images are `ghcr.io/flare-foundation/tee-node:v0.1.0` and `ghcr.io/flare-foundation/tee-proxy:v0.1.0`.
@@ -85,13 +86,13 @@ If it stops partway, check the following.
   On Apple Silicon, Docker emulates `linux/amd64`, so the build and startup are slower.
   `-host-platform` lets Docker choose the platform instead.
 
-Each `tee-node` start generates a new key, so each run registers a new machine.
+Each `fcc-node` start generates a new key, so each run registers a new machine.
 A machine registered by an earlier run stays in its last onchain state until someone pauses it.
 
 ### After a Protocol Redeploy
 
 If Flare redeploys `Relay`, `FlareSystemsManager`, or `VoterRegistry`, stop the machine (Ctrl-C, or `fce stop`) and start a new one with `fce run`.
-`tee-proxy` reads those addresses from the [Flare contract registry](/network/guides/flare-contracts-registry) at each start, so there is no config to edit.
+`fcc-proxy` reads those addresses from the [Flare contract registry](/network/guides/flare-contracts-registry) at each start, so there is no config to edit.
 
 If the redeploy also cleared extension registrations, `fce status` shows the mismatch.
 Run `fce deploy` again to finish what is missing.
@@ -163,8 +164,8 @@ Descriptive names also make instructions easier to identify onchain.
 
 ## Test Machines Versus Production
 
-`fce run` starts `tee-node` in test mode (`MODE=1`).
-The machine attests to `tee-node`'s fixed test code hash on `TEST_PLATFORM`, which says nothing about the code it runs.
+`fce run` starts `fcc-node` in test mode (`MODE=1`).
+The machine attests to `fcc-node`'s fixed test code hash on `TEST_PLATFORM`, which says nothing about the code it runs.
 Only attestation differs: the contracts, data providers, and instruction flow are real.
 You do not need Confidential Space hardware, a paid cloud account, or an indexer to work through the guides.
 
@@ -185,7 +186,7 @@ The FCE Go scaffold replaces that flow:
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `TeeExtensionRegistry` and `TeeMachineRegistry` addresses from `deployed-addresses.json` | `FlareTeeManager`, resolved from the [Flare contract registry](/network/guides/flare-contracts-registry) |
 | `pre-build.sh`, `post-build.sh`, `test.sh`                                               | `fce deploy`, `fce add-version`, `fce governance`, `fce run`, `fce send`, `fce direct`                   |
-| Indexer database required for `ext-proxy`                                                | `tee-proxy` reads the chain through the RPC by default, and `-indexer-db` is optional                    |
+| Indexer database required for `ext-proxy`                                                | `fcc-proxy` reads the chain through the RPC by default, and `-indexer-db` is optional                    |
 | `SIMULATED_TEE=true`                                                                     | Test mode with `fce add-version -test` and `fce run`                                                     |
 | Go, Python, and TypeScript implementations                                               | A Go library, plus a language-agnostic wire protocol that `fce conformance` checks                       |
 

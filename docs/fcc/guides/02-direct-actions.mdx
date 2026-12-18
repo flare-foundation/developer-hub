@@ -70,7 +70,7 @@ sequenceDiagram
   participant Sender as InstructionSender
   participant Manager as FlareTeeManager
   participant DP as Data providers
-  participant Proxy as tee-proxy
+  participant Proxy as fcc-proxy
   participant TEE as TEE
 
   Note over Owner,TEE: 1. Set the admin onchain
@@ -109,7 +109,7 @@ A restarted TEE has a new key and therefore a new address, so it needs a new reg
 
 A direct action never touches the chain: a client posts it to the TEE's proxy at `POST /direct`.
 There is no fee and no data provider signature.
-`tee-node` checks only that the op type is not a system one (`F_`).
+`fcc-node` checks only that the op type is not a system one (`F_`).
 
 |                    | Instruction                                                                   | Direct action                                                                   |
 | ------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -225,7 +225,7 @@ sequenceDiagram
   participant Sender as InstructionSender
   participant Manager as FlareTeeManager
   participant DP as Data providers
-  participant Proxy as tee-proxy
+  participant Proxy as fcc-proxy
   participant TEE as TEE
 
   Owner->>Sender: startRound(period)
@@ -287,7 +287,7 @@ Always bind such input to its sender, as the bid's `bidder` field does, so a cop
 
 ## State and the State Verifier
 
-`GET /state` reports the extension's state, which `tee-node` includes in its signed TEE info.
+`GET /state` reports the extension's state, which `fcc-node` includes in its signed TEE info.
 This extension reports `abi.encode(uint64 nonce, address admin)`, the last `setAdmin` the TEE applied.
 The report omits the secrets and counters because they arrive by direct action, and the chain cannot check them.
 
@@ -409,7 +409,7 @@ Press **Ctrl-C** in the `fce run` terminal when you are done.
 
 To learn more about FCC extensions, see:
 
-- [Wallets Extension](/fcc/guides/wallets-extension): let `tee-node` generate and hold the key itself, instead of provisioning it.
+- [Wallets Extension](/fcc/guides/wallets-extension): let `fcc-node` generate and hold the key itself, instead of provisioning it.
 - [External API Extension](/fcc/guides/external-api-extension): use a provisioned API key to call an authenticated web API.
 - The scaffold's [direct actions doc](https://github.com/flare-foundation/fce-go-scaffold/blob/main/docs/direct-actions.md) and [assumptions](https://github.com/flare-foundation/fce-go-scaffold/blob/main/docs/assumptions.md) cover the trust model in depth.
 

@@ -39,7 +39,7 @@ It covers installing `fce`, the template, and the deploy and run flow that this 
 It shows three patterns that most data-fetching extensions need:
 
 - **Calling outside services over TLS** from a TEE whose operator controls the network.
-- **Long-running work**: answering past `tee-node`'s 2-second limit, with partial results along the way.
+- **Long-running work**: answering past `fcc-node`'s 2-second limit, with partial results along the way.
 - **Putting a TEE's answer onchain**: signing a message of your own and having the contract check it.
 
 :::warning[An example, not a production oracle]
@@ -69,7 +69,7 @@ sequenceDiagram
   participant Sender as InstructionSender
   participant TEE as TEE (extension)
   participant APIs as Coinbase, Kraken, Bitstamp
-  participant Proxy as tee-proxy
+  participant Proxy as fcc-proxy
   participant Anyone
 
   Caller->>Sender: getPrice("BTC/USD") + fee
@@ -88,7 +88,7 @@ sequenceDiagram
 
 Every result has a status from `0` to `255` and a public log.
 `GET_PRICE` and `GET_PRICE_DIRECT` use the same numbers.
-`tee-proxy` keeps one result per action.
+`fcc-proxy` keeps one result per action.
 Status `0` and status `1` are final and replace whatever is stored, so status `1` replaces status `6`.
 A status of `2` or higher is replaced only by a higher status or by a final one.
 
@@ -97,7 +97,7 @@ A status of `2` or higher is replaced only by a higher status or by a final one.
 | `0`       | `error: <text>` | Failed, and final. `data` is empty.                                                                 |
 | `1`       | `ok`            | Succeeded, and final. `data` is the price to submit.                                                |
 | `2`       | `pending`       | Accepted. The fetch continues in the background.                                                    |
-| `3`       | set by the node | Posted by `tee-node` when `POST /action` takes longer than 2 seconds.                               |
+| `3`       | set by the node | Posted by `fcc-node` when `POST /action` takes longer than 2 seconds.                               |
 | `4`–`255` | `partial`       | One partial per source that answered, in arrival order. This example posts `4`, then `5`, then `6`. |
 
 Status `0` before any fetch means `unknown pair`, `invalid payload`, or, on `GET_PRICE` only, `instruction already answered`.
@@ -133,10 +133,10 @@ The operator runs the machine and its network, so the extension treats every ans
 
 ## Long-Running Results
 
-Three HTTP requests can take longer than `tee-node`'s 2 seconds, so the handler returns a `Run` and the action is [status `2`](#statuses) at once.
+Three HTTP requests can take longer than `fcc-node`'s 2 seconds, so the handler returns a `Run` and the action is [status `2`](#statuses) at once.
 The `Run` fetches in the background.
 
-The long-running mode posts results through `tee-node`'s sign port, so `main.go` passes `extension.WithSignPort`.
+The long-running mode posts results through `fcc-node`'s sign port, so `main.go` passes `extension.WithSignPort`.
 It also passes a `node.Client` that the handler uses to sign with the TEE key:
 
 <details>
@@ -186,7 +186,7 @@ abi.encode(bytes32 "PRICES_PRICE_V1", bytes32 instructionId, keccak256(abi.encod
 ```
 
 - **`PRICES_PRICE_V1`** is a tag of the extension's own.
-  It keeps this signature from meaning anything else, such as one of `tee-node`'s own signatures.
+  It keeps this signature from meaning anything else, such as one of `fcc-node`'s own signatures.
 - **`instructionId`** binds the signature to one request, on one chain, at one contract.
   The ID arrives with the instruction, signed by the data providers, and the contract accepts it only once.
   So the extension doesn't need a chain ID.
@@ -196,7 +196,7 @@ abi.encode(bytes32 "PRICES_PRICE_V1", bytes32 instructionId, keccak256(abi.encod
   `ecrecover` only accepts `27` or `28`, so the extension adds 27 before it packs the signature into the result.
 
 :::warning[Never sign bytes a user chooses]
-`SignTEE` signs in the same domain as `tee-node`'s own signatures.
+`SignTEE` signs in the same domain as `fcc-node`'s own signatures.
 Always build the message yourself in a format only your extension uses, and encode it with `abi.encode`, never by concatenating variable-length fields.
 :::
 
@@ -267,7 +267,7 @@ fce direct -chain coston2 ./examples/external-api PRICES GET_PRICE_DIRECT \
   0x$(printf '{"pair":"ETH/USD"}' | xxd -p | tr -d '\n')
 ```
 
-Its answer is unsigned because `tee-proxy` picks a direct action's ID.
+Its answer is unsigned because `fcc-proxy` picks a direct action's ID.
 A signed direct answer could pass as an instruction's answer.
 
 Press **Ctrl-C** in the `fce run` terminal when you are done.

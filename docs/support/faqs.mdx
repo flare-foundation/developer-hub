@@ -270,15 +270,16 @@ Then continue with the [External API](/fcc/guides/external-api-extension), [Dire
 
 Not for development.
 `fce run` starts a test machine locally with Docker, against the live Coston2 chain, and opens a tunnel so data providers can reach its proxy.
-The machine runs `tee-node` in test mode, so only the attestation differs: the contracts, data providers, and instruction flow are real.
+The machine runs `fcc-node` in test mode, so only the attestation differs: the contracts, data providers, and instruction flow are real.
 
 Confidential Space hardware is only needed for production hosting, and no paid cloud service is needed to work through the guides.
 
 ### Do I need Coston2 indexer database credentials?
 
 No.
-By default, `tee-proxy` reads signing policies and voters through the network's public RPC, which is fine for a test machine.
-If you have access to a Flare C-chain indexer database, you can pass `fce run -indexer-db <file>` with a TOML file that contains its `host`, `port`, `database`, `username`, and `password`.
+By default, `fcc-proxy` reads signing policies and voters through the network's public RPC, which is fine for a test machine.
+If you run a Flare C-chain indexer database, you can pass `fce run -indexer-db <file>` with a TOML file that contains its `host`, `port`, `database`, `username`, and `password`.
+A Google Cloud deploy can also run with no indexer: fcc-proxy reads a C-chain RPC.
 
 ### Where are the FCC contract addresses for Coston2?
 
@@ -291,7 +292,7 @@ The scaffold's deploy script and `fce` look it up there, so you don't need to co
 Run `fce status` first: it compares your deployment record with the chain and lists the machines in production.
 The usual causes are a missing test version or governance, a proxy whose signing policy is still catching up to the current reward epoch, or an account that is not an allowed machine owner.
 Status 255 on the availability check means the data providers declined it.
-On Coston2 that is what a `tee-node` or `tee-proxy` older than the accepted pair gets, even when the machine's own attestation succeeded.
+On Coston2 that is what an `fcc-node` or `fcc-proxy` older than the accepted pair gets, even when the machine's own attestation succeeded.
 The accepted pair is `fcc-node` v0.1.0 and `fcc-proxy` v0.1.0, published as `ghcr.io/flare-foundation/tee-node:v0.1.0` and `ghcr.io/flare-foundation/tee-proxy:v0.1.0`.
 See [FCC Troubleshooting](/fcc/troubleshooting#machine-never-reaches-production).
 
@@ -306,10 +307,10 @@ See [Instructions never reach your extension](/fcc/troubleshooting#instructions-
 
 Never store the secret onchain in plaintext, and never build it into the image.
 Encrypt it to the TEE's public key with `fce encrypt` and send it to the TEE's proxy as a signed direct action.
-The extension then decrypts it inside the TEE through `tee-node`'s sign port.
+The extension then decrypts it inside the TEE through `fcc-node`'s sign port.
 The [Direct Actions Extension](/fcc/guides/direct-actions-extension) guide shows the full flow, including replay protection.
 
-To sign transactions, you don't need to import a key at all: `tee-node` can generate wallet keys inside the TEE, as the [Wallets Extension](/fcc/guides/wallets-extension) shows.
+To sign transactions, you don't need to import a key at all: `fcc-node` can generate wallet keys inside the TEE, as the [Wallets Extension](/fcc/guides/wallets-extension) shows.
 
 Plan for recovery.
 A TEE machine can restart, which wipes its memory and gives it a new key, so decide up front how secrets and keys survive the loss of a machine.
