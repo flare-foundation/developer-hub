@@ -36,9 +36,15 @@ The `main()` function executes the following steps:
 2. **Get vault information:** Fetches vault data, including asset address, total assets, total supply, and period configuration.
 3. **Get asset token information:** Retrieves the asset token's symbol and decimals for formatting.
 4. **Log asset information:** Displays the asset address, symbol, and decimals.
-5. **Log vault balances and exchange rate:** Shows total assets, total supply, and the current exchange rate.
+5. **Log vault balances and exchange rate:** Shows [`totalAssets()`](/fxrp/firelight/reference/IFirelightVault#totalassets), total supply, and the current exchange rate.
+   `totalAssets()` is the FXRP still backing shares: the vault's FXRP balance minus assets reserved for withdrawals that have not been claimed.
+   The exchange rate printed here is that amount divided by `totalSupply()`.
+   For a quote that includes ERC-4626 rounding, call `convertToAssets`.
 6. **Log period configuration:** Displays period timing and configuration.
-   Firelight vaults operate on [period-based logic](https://firelight.finance/).
+   Read `currentPeriodConfiguration().duration` at runtime.
+   On Coston2 that duration is 4 hours (`14400` seconds).
+   On Flare Mainnet it is 30 days (`2592000` seconds), in effect since 6 October 2026.
+   See Firelight's [periods](https://docs.firelight.finance/core-concepts/periods-and-coverage-cycles) page.
 7. **Get and log user information:** Shows user balances and maximum limits for deposit, mint, withdraw, and redeem.
 8. **Log user withdrawals:** Displays pending withdrawals for current and previous periods.
 
@@ -71,11 +77,11 @@ Exchange rate: 1.000000 FTestXRP/share
 
 === Period Configuration ===
 Period configurations count: 1
-Current period: 108
-Current period start: 1766966751 (2025-12-29T00:05:51.000Z)
-Current period end: 1767053151 (2025-12-30T00:05:51.000Z)
-Next period end: 1767139551 (2025-12-31T00:05:51.000Z)
-Current period config: { epoch: '1757635551', duration: '86400', startingPeriod: '0' }
+Current period: 840
+Current period start: 1797011525 (2026-12-11T17:52:05.000Z)
+Current period end: 1797025925 (2026-12-11T21:52:05.000Z)
+Next period end: 1797040325 (2026-12-12T01:52:05.000Z)
+Current period config: { epoch: '1784915525', duration: '14400', startingPeriod: '0' }
 
 === User Info ===
 Account: 0x0d09ff7630588E05E2449aBD3dDD1D8d146bc5c2
@@ -88,6 +94,13 @@ Max redeem: 61
 
 === User Withdrawals ===
 ```
+
+The period configuration in that output is a Coston2 read from 11 December 2026.
+The account balances above it are from an earlier run and show the shape of the log.
+Periods on Coston2 last 4 hours, so the period number moves on that cadence.
+The epoch (`1784915525`, 24 July 2026) and `duration` (`14400`) are the stable fields.
+Flare Mainnet `stXRP` (`0x4C18Ff3C89632c3Dd62E796c0aFA5c07c4c1B2b3`) uses 30-day periods.
+Its current configuration epoch is 6 October 2026.
 
 ## Summary
 

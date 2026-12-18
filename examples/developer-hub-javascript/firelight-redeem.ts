@@ -2,7 +2,8 @@
  * FirelightVault Redeem Script
  *
  * This script creates a redemption request from the FirelightVault (ERC-4626).
- * Redeem burns shares to withdraw assets. Redemptions are delayed and must be claimed after the period ends.
+ * Redeem burns shares immediately. The FXRP is recorded on period currentPeriod() + 1
+ * and must be claimed with claimWithdraw after that period ends.
  */
 
 import { ethers } from "hardhat";

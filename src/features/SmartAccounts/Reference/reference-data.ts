@@ -9,6 +9,6 @@ export const reference = [
       coston2: "0x434936d47503353f06750Db1A444DBDC5F0AD37c",
     },
     description:
-      "Central contract for Smart Accounts that manages personal accounts and executes XRPL instructions.",
+      "Diamond that manages personal accounts and subaccounts, and executes XRPL instructions.",
   },
 ];

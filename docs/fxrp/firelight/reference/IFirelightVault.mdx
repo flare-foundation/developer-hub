@@ -1,0 +1,99 @@
+---
+title: Firelight totalAssets
+sidebar_label: totalAssets
+description: How Firelight totalAssets reports the FXRP that still backs outstanding vault shares.
+keywords:
+  [fassets, flare-network, fxrp, firelight, vault, erc-4626, totalassets]
+sidebar_position: 7
+---
+
+`totalAssets()` is the Firelight view for the FXRP that still backs outstanding vault shares.
+Integrators use it for TVL, share price, and remaining deposit capacity.
+
+The function is on [`IFirelightVault`](https://github.com/firelight-protocol/firelight-core/blob/main/contracts/core/FirelightVault.sol), the ERC-4626 vault users deposit FXRP into.
+The share token is the vault itself (`stXRP` on Flare Mainnet).
+Amounts use the asset's decimals.
+FXRP uses **6 decimals**.
+
+Resolve the vault at runtime from [`MasterAccountController.getVaults()`](/smart-accounts/reference/IMasterAccountController#getvaults).
+Vault type `1` is Firelight.
+The [Integrate FXRP Vault](/fxrp/vaults/integrate) page reads this value for the live stats strip.
+
+## `totalAssets`
+
+Returns the FXRP backing outstanding shares.
+
+```solidity
+function totalAssets() external view returns (uint256);
+```
+
+Firelight overrides the ERC-4626 implementation:
+
+```solidity
+function totalAssets() public view override returns (uint256) {
+    return super.totalAssets() - pendingWithdrawAssets;
+}
+```
+
+OpenZeppelin's `super.totalAssets()` is the vault's FXRP balance, `IERC20(asset()).balanceOf(address(this))`.
+[`pendingWithdrawAssets`](#pendingwithdrawassets) is the FXRP reserved by `withdraw` and `redeem` and not yet paid out.
+The two reads add up to the balance:
+
+```text
+totalAssets() + pendingWithdrawAssets() == IERC20(asset()).balanceOf(vault)
+```
+
+`withdraw` and `redeem` burn the owner's shares in that transaction and add the quoted FXRP to `pendingWithdrawAssets`.
+The FXRP stays in the vault until the receiver calls [`claimWithdraw`](/fxrp/firelight/claim).
+`totalAssets()` falls by the reserved amount when the request is created.
+`claimWithdraw` transfers that FXRP and subtracts the same amount from `pendingWithdrawAssets`, which leaves `totalAssets()` the same.
+
+The reserved amount is fixed at request time.
+FXRP that arrives later (rewards forwarded to the vault) increases `totalAssets()` and accrues to shares that are still outstanding.
+
+| Call                  | Who calls it                                                                                                  | `totalAssets()`                 | Vault FXRP balance                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------- |
+| `deposit` / `mint`    | Depositor                                                                                                     | Increases by the FXRP deposited | Increases by the same amount                                   |
+| `withdraw` / `redeem` | Share holder                                                                                                  | Decreases by the FXRP reserved  | Unchanged. The reserved FXRP is now in `pendingWithdrawAssets` |
+| `claimWithdraw`       | Withdrawal receiver, after the period stored on the request has ended (`currentPeriod() + 1` at request time) | Unchanged                       | Decreases by the FXRP paid out                                 |
+| FXRP transferred in   | Reward distributor or any sender                                                                              | Increases by the transfer       | Increases by the same amount                                   |
+
+ERC-4626 pricing reads `totalAssets()` together with `totalSupply()`.
+`convertToAssets`, `convertToShares`, and the `preview*` functions apply that pair, plus the ERC-4626 virtual offset of 1 asset and 1 share (`decimalsOffset` is 0).
+For the price of one share, call `convertToAssets(1e6)`.
+
+`maxDeposit(receiver)` returns `depositLimit - totalAssets()` while deposits are open for that receiver.
+That remainder counts only FXRP that still backs shares.
+A blocklisted receiver, a paused vault, or an active incident makes `maxDeposit` return 0.
+
+## `totalAssetsAt`
+
+The checkpoint of `totalAssets()` at a timestamp.
+The stored value uses the same exclusion of assets marked for withdrawal.
+
+```solidity
+function totalAssetsAt(uint48 timestamp) external view returns (uint256);
+```
+
+`deposit`, `mint`, `withdraw`, and `redeem` write this checkpoint.
+A reward transfer is recorded when the distributor calls `checkpointTotalAssets()` (role `CHECKPOINT_ROLE`) in that same transaction.
+A timestamp with no earlier checkpoint returns 0.
+
+`totalAssets()` is the live balance minus `pendingWithdrawAssets`.
+Reward FXRP is included on the next read, as soon as the transfer is mined.
+
+## `pendingWithdrawAssets`
+
+The FXRP reserved for withdrawal requests that have not been paid.
+
+```solidity
+function pendingWithdrawAssets() external view returns (uint256);
+```
+
+`withdraw` and `redeem` increase it by the FXRP quoted for that request.
+`claimWithdraw` decreases it by the amount transferred to the caller.
+
+The figure is the sum across periods.
+Per-account amounts for one period are [`withdrawalsOf(period, account)`](/fxrp/firelight/claim).
+
+Sourced from `FirelightVault.sol` and `FirelightVaultStorage.sol` in [firelight-core](https://github.com/firelight-protocol/firelight-core/blob/main/contracts/core/FirelightVault.sol).

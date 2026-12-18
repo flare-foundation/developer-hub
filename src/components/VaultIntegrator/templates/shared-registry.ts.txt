@@ -1,0 +1,29 @@
+/**
+ * Resolve Flare protocol contracts via the Flare Contract Registry.
+ * Uses @flarenetwork/flare-wagmi-periphery-package typed ABIs.
+ */
+
+import type { Address, PublicClient } from "viem";
+import { iFlareContractRegistryAbi } from "@flarenetwork/flare-wagmi-periphery-package/contracts/flare/IFlareContractRegistry";
+
+/** Flare Contract Registry — same address on every Flare network. */
+export const FLARE_CONTRACT_REGISTRY =
+  "0xaD67FE66660Fb8dFE9d6b1b4240d8650e30F6019" as Address;
+
+export async function getContractAddressByName(
+  client: PublicClient,
+  name: string,
+): Promise<Address> {
+  return client.readContract({
+    address: FLARE_CONTRACT_REGISTRY,
+    abi: iFlareContractRegistryAbi,
+    functionName: "getContractAddressByName",
+    args: [name],
+  }) as Promise<Address>;
+}
+
+export async function getMasterAccountControllerAddress(
+  client: PublicClient,
+): Promise<Address> {
+  return getContractAddressByName(client, "MasterAccountController");
+}

@@ -11,10 +11,12 @@ import CodeBlock from "@theme/CodeBlock";
 import FirelightWithdraw from "!!raw-loader!/examples/developer-hub-javascript/firelight-withdraw.ts";
 
 This guide demonstrates how to create a withdrawal request from a Firelight vault.
-The Firelight vault implements the [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) standard and uses a [period-based logic](https://firelight.finance/) for withdrawals.
-
-Withdrawing assets creates a withdrawal request that is processed after the current period ends.
-The assets are not immediately transferred; they must be claimed once the period has ended.
+The Firelight vault implements the [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) standard.
+`withdraw` burns shares immediately and records the FXRP on the next period (`currentPeriod() + 1`).
+The assets stay in the vault until that period ends, when the receiver calls `claimWithdraw`.
+On Flare Mainnet, periods last 30 days, so the wait is the rest of the current period plus one full period.
+On Coston2, periods last 4 hours.
+See [unstaking](https://docs.firelight.finance/for-stakers/unstaking-and-withdrawals).
 
 ## Prerequisites
 
@@ -42,17 +44,19 @@ The `main()` function executes the following steps:
 5. **Log withdraw info:** Displays the withdrawal details, including sender, vault, and amount.
 6. **Validate the withdrawal:** Checks if the amount exceeds the maximum allowed.
 7. **Check user balance and shares needed:** Verifies the user has sufficient shares for the withdrawal.
-8. **Execute the withdrawal:** Calls `withdraw()` to create a withdrawal request for the current period.
+8. **Execute the withdrawal:** Calls `withdraw()` to record a withdrawal on the next period (`currentPeriod() + 1`).
 
 ## Understanding Withdrawal Process
 
-The Firelight vault uses a period-based withdrawal system:
+The Firelight vault records withdrawals on the next period:
 
-1. **Withdrawal Request**: When you call `withdraw`, it creates a withdrawal request associated with the current period.
-2. **Period End**: The withdrawal is processed after the current period ends.
-3. **Claim Withdrawal**: Once the period has ended, you must claim the withdrawal to receive your assets.
+1. **Withdrawal Request**: `withdraw` burns the shares in that transaction and stores the FXRP on period `currentPeriod() + 1`.
+2. **Next period ends**: `claimWithdraw` reverts while the stored period is still the current period or a future one.
+3. **Claim Withdrawal**: After that period ends, call `claimWithdraw(period)` with the stored period number to receive the FXRP.
 
-This delayed withdrawal mechanism is part of the vault's [period-based logic](https://firelight.finance/) and helps manage liquidity and ensure fair distribution of rewards.
+The wait is the rest of the current period plus one full period, so staked FXRP keeps backing coverage through the obligations it was already committed to.
+On Flare Mainnet that is 30 to 60 days.
+On Coston2 each period is 4 hours.
 
 ## Running the Script
 
@@ -90,12 +94,13 @@ The Firelight vault provides two ways to remove assets:
 - **`withdraw`**: You specify the amount of assets to withdraw, and the vault calculates how many shares need to be burned based on the current exchange rate.
 - **`redeem`**: You specify the number of shares to redeem, and the vault calculates how many assets you'll receive.
 
-Both functions follow the [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) standard and create withdrawal requests that must be claimed after the period ends.
+Both functions follow the [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) standard, burn shares immediately, and record the FXRP on the next period.
+Claim that period after it ends.
 
 ## Summary
 
 In this guide, you learned how to create a withdrawal request from a Firelight vault by specifying the amount of assets to withdraw.
-Remember that withdrawals are delayed and must be claimed after the current period ends.
+The request is stored on `currentPeriod() + 1`, and `claimWithdraw` pays after that period ends.
 
 :::tip[What's next]
 
